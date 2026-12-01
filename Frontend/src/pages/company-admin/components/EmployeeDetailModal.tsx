@@ -526,7 +526,7 @@ export function EmployeeDetailModal({
     try {
       const result = await resendEmployeeInvite(employee.id);
       setResendActivationToken(result.activationToken ?? null);
-      showToast(`Invitation re-sent to ${linkedUser?.email ?? 'the employee'}.`);
+      showToast(`Invitation re-sent to ${linkedUser?.email ?? 'the employee'}.`, 'success');
     } catch (err) {
       setResendError(extractError(err, 'Could not resend the invitation email. Please try again.'));
     } finally {
