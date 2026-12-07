@@ -57,6 +57,8 @@ export interface LeaveRequest {
   toDate: string;
   days: number;
   reason: string | null;
+  // When the request was submitted.
+  createdAt?: string;
   // 'revoked' — an admin reverted it after it was approved (revokeReason).
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'revoked';
   approverId: string | null;

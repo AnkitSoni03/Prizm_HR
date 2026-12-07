@@ -71,6 +71,8 @@ export interface LeaveRequest {
   toDate: string;
   days: number;
   reason: string | null;
+  // When the request was submitted.
+  createdAt?: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'revoked';
   approverId: string | null;
   rejectionReason?: string | null;

@@ -45,7 +45,7 @@ import { listEmployees } from '../../api/companyAdmin/employees';
 import { listBrands } from '../../api/companyAdmin/org';
 import type { Brand, Employee } from '../../api/tenancy';
 import { AssignCompOffModal } from './components/AssignCompOffModal';
-import { formatDisplayDate, formatDisplayTime } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime, formatDisplayTime } from '../../utils/dateDisplay';
 import { apiErrorMessage } from '../../utils/apiError';
 
 function formatRequestedTimes(r: AttendanceRegularization): string {
@@ -381,6 +381,7 @@ export function ApprovalsPage({ extraParams = {} }: ApprovalsPageProps = {}) {
                     { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                     { icon: Layers, label: 'Type', value: r.leaveType?.name ?? '—' },
                     { icon: CalendarRange, label: 'Dates', value: `${formatDisplayDate(r.fromDate)} – ${formatDisplayDate(r.toDate)}` },
+                    { icon: Clock, label: 'Applied On', value: formatDisplayDateTime(r.createdAt) },
                     {
                         icon: Clock,
                         label: 'Days',

@@ -22,7 +22,7 @@ import {
   type LeaveType,
 } from '../../api/ess/leave';
 import { getMyProfile } from '../../api/ess/profile';
-import { formatDisplayDate } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime } from '../../utils/dateDisplay';
 import { WEEKDAY_LABELS } from '../../utils/weekdays';
 
 const LIMIT = 20;
@@ -260,6 +260,7 @@ export function MyLeavePage() {
               label="Days"
               value={r.halfDaySession ? `${Number(r.days)} (${HALF_DAY_SESSION_LABELS[r.halfDaySession]})` : r.days}
             />
+            <RequestCardRow label="Applied On" value={formatDisplayDateTime(r.createdAt)} />
             {r.reason && <RequestCardRow label="Reason" value={<span className="line-clamp-2">{r.reason}</span>} />}
             {r.status === 'revoked' && r.revokeReason && (
               <RequestCardRow label="Reverted" value={<span className="line-clamp-3 text-danger">{r.revokeReason}</span>} />
