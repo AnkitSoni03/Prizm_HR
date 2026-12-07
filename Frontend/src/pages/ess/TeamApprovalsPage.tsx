@@ -38,7 +38,7 @@ import {
 import { listEmployees } from '../../api/companyAdmin/employees';
 import type { Employee } from '../../api/tenancy';
 import { AssignCompOffModal } from '../company-admin/components/AssignCompOffModal';
-import { formatDisplayDate } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime } from '../../utils/dateDisplay';
 import { apiErrorMessage } from '../../utils/apiError';
 
 function employeeLabel(employee: RequestEmployee | undefined, employeeId: string) {
@@ -357,6 +357,7 @@ export function TeamApprovalsPage() {
                       ...orgField(r.employee),
                       { icon: Layers, label: 'Type', value: r.leaveType?.name ?? '—' },
                       { icon: CalendarRange, label: 'Dates', value: `${formatDisplayDate(r.fromDate)} – ${formatDisplayDate(r.toDate)}` },
+                      { icon: Clock, label: 'Applied On', value: formatDisplayDateTime(r.createdAt) },
                       {
                         icon: Clock,
                         label: 'Days',
