@@ -21,7 +21,7 @@ import {
   type AttendanceRegularization,
 } from '../../api/ess/attendance';
 import { getMyProfile } from '../../api/ess/profile';
-import { formatDisplayDate, formatDisplayTime } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime, formatDisplayTime } from '../../utils/dateDisplay';
 import { PunchTime } from '../../components/PunchTime';
 
 type Tab = 'history' | 'requests';
@@ -411,6 +411,7 @@ export function MyAttendancePage() {
               { key: 'requestedStatus', header: 'Requested Status', render: (r) => r.requestedStatus.replace('_', ' ') },
               { key: 'requestedTimes', header: 'Requested Time', render: formatRequestedTimes },
               { key: 'reason', header: 'Reason', render: (r) => r.reason },
+              { key: 'appliedOn', header: 'Applied On', render: (r) => formatDisplayDateTime(r.createdAt) },
               {
                 key: 'status',
                 header: 'Status',

@@ -32,6 +32,8 @@ export interface AttendanceRegularization {
   employeeId: string;
   requestedStatus: Attendance['status'];
   reason: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   status: 'pending' | 'approved' | 'rejected' | 'revoked';
   approverId: string | null;
   rejectionReason?: string | null;

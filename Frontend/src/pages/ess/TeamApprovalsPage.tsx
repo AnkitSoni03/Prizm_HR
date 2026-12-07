@@ -431,6 +431,7 @@ export function TeamApprovalsPage() {
                       { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                       ...orgField(r.employee),
                       { icon: CalendarRange, label: 'Dates', value: `${formatDisplayDate(r.fromDate)} – ${formatDisplayDate(r.toDate)}` },
+                      { icon: Clock, label: 'Applied On', value: formatDisplayDateTime(r.createdAt) },
                       { icon: FileText, label: 'Purpose', value: r.purpose },
                       { icon: MapPin, label: 'Location', value: r.location ?? '—' },
                       {
@@ -496,6 +497,7 @@ export function TeamApprovalsPage() {
                       { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                       ...orgField(r.employee),
                       { icon: CalendarRange, label: 'Earned Date', value: formatDisplayDate(r.earnedDate) },
+                      { icon: Clock, label: 'Raised On', value: formatDisplayDateTime(r.createdAt) },
                       { icon: CalendarX, label: 'Expiry Date', value: r.expiryDate ? formatDisplayDate(r.expiryDate) : 'Never' },
                       {
                         icon: Bookmark,

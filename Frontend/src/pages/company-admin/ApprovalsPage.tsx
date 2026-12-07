@@ -448,6 +448,7 @@ export function ApprovalsPage({ extraParams = {} }: ApprovalsPageProps = {}) {
                   fields={[
                     { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                     { icon: CalendarRange, label: 'Dates', value: `${formatDisplayDate(r.fromDate)} – ${formatDisplayDate(r.toDate)}` },
+                    { icon: Clock, label: 'Applied On', value: formatDisplayDateTime(r.createdAt) },
                     { icon: FileText, label: 'Purpose', value: r.purpose },
                     { icon: MapPin, label: 'Location', value: r.location ?? '—' },
                     {
@@ -508,6 +509,7 @@ export function ApprovalsPage({ extraParams = {} }: ApprovalsPageProps = {}) {
                   fields={[
                     { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                     { icon: CalendarRange, label: 'Date', value: formatDisplayDate(r.attendance?.date) },
+                    { icon: Clock, label: 'Applied On', value: formatDisplayDateTime(r.createdAt) },
                     { icon: Tag, label: 'Requested Status', value: r.requestedStatus },
                     { icon: Clock, label: 'Requested Time', value: formatRequestedTimes(r) },
                     { icon: FileText, label: 'Reason', value: r.reason },
@@ -562,6 +564,7 @@ export function ApprovalsPage({ extraParams = {} }: ApprovalsPageProps = {}) {
                   fields={[
                     { icon: User, label: 'Employee', value: employeeLabel(r.employee, r.employeeId) },
                     { icon: CalendarRange, label: 'Earned Date', value: formatDisplayDate(r.earnedDate) },
+                    { icon: Clock, label: 'Raised On', value: formatDisplayDateTime(r.createdAt) },
                     { icon: CalendarX, label: 'Expiry Date', value: r.expiryDate ? formatDisplayDate(r.expiryDate) : 'Never' },
                     {
                       icon: Bookmark,

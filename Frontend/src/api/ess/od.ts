@@ -7,6 +7,8 @@ export interface OdRequest {
   fromDate: string;
   toDate: string;
   purpose: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   location: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'revoked';
   approverId: string | null;

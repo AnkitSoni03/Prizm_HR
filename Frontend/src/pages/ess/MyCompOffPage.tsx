@@ -11,7 +11,7 @@ import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { useAuth } from '../../context/auth-context';
 import { listMyCompOffCredits, type CompOffCredit } from '../../api/ess/compOff';
 import { createLeaveRequest, listLeaveTypes, type LeaveType } from '../../api/ess/leave';
-import { formatDisplayDate, daysUntil } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime, daysUntil } from '../../utils/dateDisplay';
 
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   pending_approval: 'warning',
@@ -161,6 +161,7 @@ export function MyCompOffPage() {
               title={`Earned ${formatDisplayDate(c.earnedDate)}`}
               status={<Badge tone={STATUS_TONE[c.status]}>{c.status === 'revoked' ? 'reverted' : c.status.replace('_', ' ')}</Badge>}
             >
+              <RequestCardRow label="Raised On" value={formatDisplayDateTime(c.createdAt)} />
               <RequestCardRow label="Expires" value={c.expiryDate ? formatDisplayDate(c.expiryDate) : 'Never'} />
               {c.status === 'revoked' && c.revokeReason && (
                 <p className="line-clamp-3 text-sm text-danger [overflow-wrap:anywhere]">Reverted: {c.revokeReason}</p>

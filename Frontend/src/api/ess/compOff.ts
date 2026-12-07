@@ -6,6 +6,8 @@ export interface CompOffCredit {
   employeeId: string;
   sourceAttendanceId: string;
   earnedDate: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   status: 'pending_approval' | 'approved' | 'rejected' | 'expired' | 'used' | 'revoked';
   approverId: string | null;
   // Set when an admin reverted this credit after approval.

@@ -87,6 +87,8 @@ export interface OdRequest {
   fromDate: string;
   toDate: string;
   purpose: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   location: string | null;
   // 'revoked' — an admin reverted it after it was approved (revokeReason).
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'revoked';
@@ -108,6 +110,8 @@ export interface AttendanceRegularization {
   employeeId: string;
   requestedStatus: 'present' | 'absent' | 'half_day' | 'leave' | 'holiday' | 'weekoff' | 'on_duty';
   reason: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   // 'revoked' — an admin reverted it after it was approved (revokeReason).
   status: 'pending' | 'approved' | 'rejected' | 'revoked';
   approverId: string | null;
@@ -133,6 +137,8 @@ export interface CompOffCredit {
   employeeId: string;
   sourceAttendanceId: string;
   earnedDate: string;
+  // When it was submitted/raised.
+  createdAt?: string;
   // 'revoked' — an admin reverted it after it was approved (revokeReason).
   status: 'pending_approval' | 'approved' | 'rejected' | 'expired' | 'used' | 'revoked';
   approverId: string | null;

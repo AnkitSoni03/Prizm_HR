@@ -11,7 +11,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Pagination } from '../../components/ui/Pagination';
 import { useConfirm } from '../../context/confirm-context';
 import { cancelOdRequest, createOdRequest, listMyOdRequests, type OdRequest } from '../../api/ess/od';
-import { formatDisplayDate } from '../../utils/dateDisplay';
+import { formatDisplayDate, formatDisplayDateTime } from '../../utils/dateDisplay';
 
 const LIMIT = 20;
 
@@ -166,6 +166,7 @@ export function MyOdPage() {
               <CalendarRange className="h-3.5 w-3.5 shrink-0 text-ink-muted" strokeWidth={1.75} />
               {formatDisplayDate(r.fromDate)} → {formatDisplayDate(r.toDate)}
             </div>
+            <div className="text-xs text-ink-muted">Applied on {formatDisplayDateTime(r.createdAt)}</div>
             {r.location && (
               <div className="flex items-center gap-1.5 text-sm text-ink-muted">
                 <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
