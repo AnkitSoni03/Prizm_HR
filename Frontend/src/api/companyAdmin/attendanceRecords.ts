@@ -115,17 +115,17 @@ export async function getAttendanceBoard(
 }
 
 // Server-rendered .xlsx of the same month — colored cell-by-cell to match
-// the on-screen board (CSV can't carry cell colors). Always the full
-// employee list for the month, independent of whatever the page's own
-// search box currently narrows the on-screen table to.
+// the on-screen board (CSV can't carry cell colors). `search` mirrors the
+// page's search box so the file holds only the rows currently shown.
 export async function getAttendanceBoardXlsx(
   year: number,
   month: number,
   brandId?: string,
-  companyId?: string
+  companyId?: string,
+  search?: string
 ): Promise<Blob> {
   const response = await apiClient.get('/attendance/board/export', {
-    params: { year, month, brandId, companyId },
+    params: { year, month, brandId, companyId, search: search?.trim() || undefined },
     responseType: 'blob',
   });
   return response.data as Blob;

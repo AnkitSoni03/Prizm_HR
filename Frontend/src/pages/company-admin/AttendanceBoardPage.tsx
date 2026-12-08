@@ -150,7 +150,7 @@ export function AttendanceBoardPage({ groupMode = false }: { groupMode?: boolean
     setIsExporting(true);
     setError(null);
     try {
-      const blob = await getAttendanceBoardXlsx(year, month, brandId, companyId);
+      const blob = await getAttendanceBoardXlsx(year, month, brandId, companyId, search);
       const scopeLabel = groupMode
         ? (org.companies.find((c) => c.id === companyId)?.name ?? 'all-companies').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
         : null;
@@ -249,7 +249,7 @@ export function AttendanceBoardPage({ groupMode = false }: { groupMode?: boolean
           <Button
             variant="secondary"
             onClick={handleExport}
-            disabled={rows.length === 0}
+            disabled={filteredRows.length === 0}
             isLoading={isExporting}
           >
             <Download className="h-4 w-4" strokeWidth={1.75} />

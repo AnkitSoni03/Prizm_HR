@@ -119,6 +119,17 @@ async function exportBoard(req, res, next) {
       year: req.query.year,
       month: req.query.month,
     });
+    // Same match as the on-screen search box (name / code / company), so
+    // the file holds exactly the rows the admin is looking at.
+    const q = String(req.query.search ?? '').trim().toLowerCase();
+    if (q) {
+      result.rows = result.rows.filter(
+        (r) =>
+          (r.name ?? '').toLowerCase().includes(q) ||
+          (r.employeeCode ?? '').toLowerCase().includes(q) ||
+          (r.companyName ?? '').toLowerCase().includes(q)
+      );
+    }
     await writeAttendanceBoardXlsx(res, result);
   } catch (err) {
     next(err);
