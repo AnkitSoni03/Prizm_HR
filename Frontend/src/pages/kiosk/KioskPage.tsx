@@ -221,9 +221,24 @@ export function KioskPage() {
 
   async function startAuditRecording() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      // 360p audit clip: enough to see who was at the kiosk. Without these
+      // limits the browser records full-res at ~2.5 Mbps (2-3 MB per clip).
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 360 },
+          frameRate: { ideal: 15, max: 15 },
+        },
+        audio: false,
+      });
       const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(stream);
+      const preferredType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(
+        (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t),
+      );
+      const recorder = new MediaRecorder(stream, {
+        ...(preferredType ? { mimeType: preferredType } : {}),
+        videoBitsPerSecond: 300_000,
+      });
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data);
       };
