@@ -191,13 +191,15 @@ test('a Company Admin saving other powers leaves the Group-level list untouched'
   );
 });
 
-test('rejections: empty list, company of another Group, non-group level, payroll', async () => {
+test('rejections: empty list, company of another Group, non-group level', async () => {
   world();
   const status = (p) => p.then(() => 'ok', (err) => err.status);
   assert.equal(await status(save(groupAdmin, [{ key: 'roster', level: 'group', companyIds: [] }])), 400);
   assert.equal(await status(save(groupAdmin, [{ key: 'roster', level: 'group', companyIds: [1, 6] }])), 400);
   assert.equal(await status(save(groupAdmin, [{ key: 'roster', level: 'company', companyIds: [1] }])), 400);
-  assert.equal(await status(save(groupAdmin, [{ key: 'run_payroll', level: 'group', companyIds: [1] }])), 400);
+  // Manage Payroll can be limited to chosen companies like every other power.
+  assert.equal(await status(save(groupAdmin, [{ key: 'run_payroll', level: 'group', companyIds: [1] }])), 'ok');
+  assert.equal(await status(save(groupAdmin, [{ key: 'run_payroll', level: 'group', companyIds: [] }])), 400);
   assert.equal(await status(save(groupAdmin, [{ key: 'run_payroll', level: 'group', companyIds: null }])), 'ok');
 });
 

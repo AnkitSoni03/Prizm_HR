@@ -15,7 +15,7 @@ const {
   accessForLevel,
   canChangeSalary,
   ownerManagerRecipients,
-  groupCompanyIds,
+  accessCompanyIds,
 } = require('./payrollAccess');
 
 // ---------------------------------------------------------------------------
@@ -200,6 +200,7 @@ async function cancelRelease(access, { body, userId }) {
 // Requests the caller can decide: their own level owns the salary, or a
 // level below theirs does.
 function incomingWhere(access) {
+  if (access.level === 'group' && Array.isArray(access.allowedCompanyIds)) return { groupId: access.groupId, toCompanyId: { [Op.in]: access.allowedCompanyIds } };
   if (access.level === 'group') return { groupId: access.groupId };
   if (!access.scopedBrandIds) return { groupId: access.groupId, ownerCompanyId: access.companyId };
   return { groupId: access.groupId, ownerCompanyId: access.companyId, ownerBrandId: { [Op.in]: access.scopedBrandIds } };
@@ -347,7 +348,7 @@ async function releaseDirect(access, { body, userId }) {
   const ids = idList(body.employeeIds);
 
   const { released, skipped, closed } = await asGroup(async () => {
-    const companyIds = access.level === 'group' ? await groupCompanyIds(access.groupId) : null;
+    const companyIds = access.level === 'group' ? await accessCompanyIds(access) : null;
     const where = companyIds ? { companyId: { [Op.in]: companyIds } } : await scopedEmployeeWhere(access);
     const employees = await db.Employee.findAll({ where: { ...where, id: { [Op.in]: ids } }, attributes: EMPLOYEE_ATTRS });
     const byId = new Map(employees.map((e) => [String(e.id), e]));

@@ -11,7 +11,7 @@ const {
   employeeScopeWhere,
   scopedEmployeeWhere,
   employeeInScope,
-  groupCompanyIds,
+  accessCompanyIds,
   templateVisible,
   templateCovers,
   canEditOwner,
@@ -44,7 +44,8 @@ const EMPLOYEE_INCLUDE = (where) => ({
 // Companies (and their Brands) a caller can filter by.
 async function listScopeCompanies(access) {
   return asGroup(async () => {
-    const where = access.level === 'group' ? { groupId: access.groupId } : { id: access.companyId };
+    let where = access.level === 'group' ? { groupId: access.groupId } : { id: access.companyId };
+    if (access.level === 'group' && Array.isArray(access.allowedCompanyIds)) where = { groupId: access.groupId, id: { [Op.in]: access.allowedCompanyIds } };
     const companies = await db.Company.findAll({
       where,
       attributes: ['id', 'name', 'usesBrands'],
@@ -66,7 +67,7 @@ async function listGroupEmployees(access, { companyId, brandId, search, limit = 
     const where = { ...(await scopedEmployeeWhere(access)), status: { [Op.notIn]: ['exited', 'archived'] } };
     if (companyId) {
       if (access.level === 'group') {
-        where.companyId = (await groupCompanyIds(access.groupId)).includes(String(companyId)) ? companyId : -1;
+        where.companyId = (await accessCompanyIds(access)).includes(String(companyId)) ? companyId : -1;
       } else if (String(companyId) !== access.companyId) {
         where.companyId = -1;
       }
@@ -260,7 +261,7 @@ const NOT_COVERED = 'That template is not made for this employee’s company / b
 // The employee (by id), or 404 when outside the caller's scope.
 async function findEmployeeInScope(access, employeeId) {
   const employee = await db.Employee.findByPk(employeeId, { attributes: EMPLOYEE_ATTRS });
-  const companyIds = access.level === 'group' ? await groupCompanyIds(access.groupId) : null;
+  const companyIds = access.level === 'group' ? await accessCompanyIds(access) : null;
   if (!employeeInScope(access, employee, companyIds)) throw new HttpError(404, 'Employee not found in your payroll scope');
   return employee;
 }

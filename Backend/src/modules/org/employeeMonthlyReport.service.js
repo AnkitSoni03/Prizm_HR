@@ -40,7 +40,8 @@ async function canViewPayroll(auth, employee) {
   if (!access) return false;
   if (access.level === 'group') {
     const company = await runAsCompany(null, () => db.Company.findByPk(employee.companyId, { attributes: ['groupId'] }));
-    return !!company && String(company.groupId) === access.groupId;
+    return !!company && String(company.groupId) === access.groupId
+      && (!Array.isArray(access.allowedCompanyIds) || access.allowedCompanyIds.includes(String(employee.companyId)));
   }
   if (String(employee.companyId) !== access.companyId) return false;
   return !access.scopedBrandIds || access.scopedBrandIds.includes(String(employee.brandId));

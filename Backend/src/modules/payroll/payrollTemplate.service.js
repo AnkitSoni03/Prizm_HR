@@ -20,7 +20,7 @@ const {
   employeeScopeWhere,
   scopedEmployeeWhere,
   employeeInScope,
-  groupCompanyIds,
+  accessCompanyIds,
   ownerVisibleWhere,
   canEditOwner,
   ownerCoversEmployee,
@@ -119,7 +119,7 @@ async function cleanEmployeeIds(access, owner, raw) {
   const ids = [...new Set(raw.filter((x) => x !== null && x !== undefined && x !== '').map(String))];
   if (ids.length > MAX_MEMBERS) throw new HttpError(400, `Choose at most ${MAX_MEMBERS} employees`);
   if (ids.length === 0) return [];
-  const companyIds = await groupCompanyIds(access.groupId);
+  const companyIds = await accessCompanyIds(access);
   const found = await asGroup(() =>
     db.Employee.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'companyId', 'brandId'] })
   );
@@ -424,7 +424,7 @@ async function previewSalary(access, { body }) {
   let myItems = [];
   if (body.employeeId) {
     const employee = await asGroup(() => db.Employee.findByPk(body.employeeId, { attributes: ['id', 'companyId', 'brandId'] }));
-    if (!employeeInScope(access, employee, await groupCompanyIds(groupId))) throw new HttpError(404, 'Employee not found');
+    if (!employeeInScope(access, employee, await accessCompanyIds(access))) throw new HttpError(404, 'Employee not found');
     const mine = (await memberItemIds([body.employeeId])).get(String(body.employeeId));
     myItems = (await db.PayrollCustomItem.findAll({ where: { groupId, isActive: true } }))
       .map((i) => i.get({ plain: true }))

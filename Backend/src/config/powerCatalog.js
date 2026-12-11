@@ -152,10 +152,10 @@ const POWER_CATALOG = [
     // with every power, nobody grants wider than they hold
     // (utils/powerAuthority.js) — Group level only by Group Admin / Super Admin.
     levels: ['brand', 'company', 'group'],
-    // Group level always means the whole Group here: Group payroll owns
-    // Group-wide templates / extra items and salary ownership
-    // (payrollAccess.js), which can't be cut down to some companies.
-    companyLimitable: false,
+    // Group level can be limited to chosen companies like any other power
+    // (user_roles.allowed_company_ids -> payrollAccess.js `allowedCompanyIds`):
+    // such a manager only reaches those companies' employees, salaries,
+    // templates and items, and can't edit Group-wide templates / items.
     description:
       'Create salary templates and deductions, assign gross salary, add bonuses, generate and share payslips — for the chosen level (Brand, Company or whole Group).',
     // The payroll pages use their own employee/company pickers

@@ -111,7 +111,7 @@ async function generateMonth(access, { year, month }) {
     year: y,
     month: m,
     groupId: access.groupId,
-    employeeWhere: access.level === 'group' ? null : employeeScopeWhere(access),
+    employeeWhere: access.level === 'group' && !Array.isArray(access.allowedCompanyIds) ? null : employeeScopeWhere(access),
   });
   await processPendingRecalcs();
   const drafts = await asGroup(() =>

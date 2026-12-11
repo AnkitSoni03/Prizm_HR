@@ -27,13 +27,13 @@ const { HttpError } = require('../../utils/errors');
 // item only ever applies to employees inside its owner / targets.
 // ---------------------------------------------------------------------------
 
-async function findManagerGrant(auth) {
+async function findManagerGrants(auth) {
   const homeCompanyId = auth.homeCompanyId || auth.companyId || null;
   const where = homeCompanyId
     ? { userId: auth.userId, companyId: homeCompanyId, groupId: { [Op.ne]: null } }
     : { userId: auth.userId, companyId: null, groupId: auth.groupId || -1 };
   return runAsCompany(null, () =>
-    db.UserRole.findOne({
+    db.UserRole.findAll({
       where,
       include: [
         {
@@ -47,9 +47,27 @@ async function findManagerGrant(auth) {
   );
 }
 
+// A Group-level grant can be limited to chosen companies
+// (user_roles.allowed_company_ids, NULL = every company, the only shape that
+// existed before). Any unlimited grant wins; otherwise the lists are united.
+// Returns null (no limit) or a list of company id strings.
+function companyLimitOf(grants) {
+  if (grants.some((g) => !Array.isArray(g.allowedCompanyIds))) return null;
+  return [...new Set(grants.flatMap((g) => g.allowedCompanyIds.map(String)))];
+}
+
 async function resolvePayrollAccess(auth) {
-  const grant = await findManagerGrant(auth);
-  if (grant) return { level: 'group', canManage: true, groupId: String(grant.groupId), companyId: null, scopedBrandIds: null };
+  const grants = await findManagerGrants(auth);
+  if (grants.length > 0) {
+    return {
+      level: 'group',
+      canManage: true,
+      groupId: String(grants[0].groupId),
+      companyId: null,
+      scopedBrandIds: null,
+      allowedCompanyIds: companyLimitOf(grants),
+    };
+  }
 
   if (auth.companyId && !auth.homeCompanyId) {
     // A manage grant wins over a read one; its scope is the caller's scope.
@@ -101,7 +119,13 @@ function requirePayrollManage(req, res, next) {
 function employeeScopeWhere(access, { companyId, brandId } = {}) {
   const where = {};
   if (access.level === 'group') {
-    if (companyId) where.companyId = companyId;
+    if (Array.isArray(access.allowedCompanyIds)) {
+      where.companyId = !companyId
+        ? { [Op.in]: access.allowedCompanyIds }
+        : access.allowedCompanyIds.includes(String(companyId)) ? companyId : -1;
+    } else if (companyId) {
+      where.companyId = companyId;
+    }
   } else {
     where.companyId = access.companyId;
   }
@@ -119,10 +143,21 @@ async function groupCompanyIds(groupId) {
   return companies.map((c) => String(c.id));
 }
 
+// Company ids a Group-level caller reaches: the whole Group, or just the
+// companies their power was limited to.
+async function accessCompanyIds(access) {
+  const all = await groupCompanyIds(access.groupId);
+  if (!Array.isArray(access.allowedCompanyIds)) return all;
+  return all.filter((id) => access.allowedCompanyIds.includes(id));
+}
+
+const isLimitedGroup = (access) => access.level === 'group' && Array.isArray(access.allowedCompanyIds);
+const companyAllowed = (access, companyId) => isSet(companyId) && access.allowedCompanyIds.includes(String(companyId));
+
 // Employee where-clause for the caller's whole scope, Group included (for
 // queries on Employee itself, which has no group_id).
 async function scopedEmployeeWhere(access) {
-  if (access.level === 'group') return { companyId: { [Op.in]: await groupCompanyIds(access.groupId) } };
+  if (access.level === 'group') return { companyId: { [Op.in]: await accessCompanyIds(access) } };
   return employeeScopeWhere(access);
 }
 
@@ -143,6 +178,9 @@ const isSet = (v) => v !== null && v !== undefined;
 // Brand-level caller doesn't see sibling brands' rows, nor a Company-level
 // caller another company's.
 function ownerVisibleWhere(access) {
+  if (isLimitedGroup(access)) {
+    return { groupId: access.groupId, [Op.or]: [{ companyId: null }, { companyId: { [Op.in]: access.allowedCompanyIds } }] };
+  }
   if (access.level === 'group') return { groupId: access.groupId };
   const ownRows = access.scopedBrandIds
     ? { companyId: access.companyId, brandId: { [Op.in]: access.scopedBrandIds } }
@@ -157,6 +195,7 @@ function ownerVisibleWhere(access) {
 // company (its brands' too). Brand: their own brand's rows only.
 function canEditOwner(access, row) {
   if (!access.canManage) return false;
+  if (isLimitedGroup(access)) return companyAllowed(access, row.companyId);
   if (access.level === 'group') return true;
   if (!isSet(row.companyId) || String(row.companyId) !== access.companyId) return false;
   if (!access.scopedBrandIds) return true;
@@ -181,7 +220,10 @@ async function ownerForNew(access, body = {}) {
 
   let companyId;
   if (access.level === 'group') {
-    if (!wantCompany && !brandId) return { companyId: null, brandId: null };
+    if (!wantCompany && !brandId) {
+      if (isLimitedGroup(access)) throw new HttpError(400, 'Choose which of your companies this is for');
+      return { companyId: null, brandId: null };
+    }
     companyId = wantCompany;
   } else {
     if (wantCompany && wantCompany !== access.companyId) throw new HttpError(403, 'You can only manage payroll of your own company');
@@ -202,6 +244,7 @@ async function ownerForNew(access, body = {}) {
     }
     const company = await db.Company.findByPk(companyId, { attributes: ['id', 'groupId'] });
     if (!company || String(company.groupId) !== access.groupId) throw new HttpError(400, 'That company is not part of your Group');
+    if (isLimitedGroup(access) && !companyAllowed(access, companyId)) throw new HttpError(403, 'That company is outside your payroll access');
     return { companyId, brandId };
   });
 }
@@ -217,7 +260,9 @@ const targetsOf = (template) => (Array.isArray(template.targets) ? template.targ
 // caller's own company / brand.
 function templateVisible(access, template) {
   const targets = targetsOf(template);
-  if (access.level === 'group' || targets.length === 0) return true;
+  if (targets.length === 0) return true;
+  if (isLimitedGroup(access)) return targets.some((t) => companyAllowed(access, t.companyId));
+  if (access.level === 'group') return true;
   return targets.some(
     (t) =>
       String(t.companyId) === access.companyId &&
@@ -230,7 +275,7 @@ function templateVisible(access, template) {
 // the level above.
 function templateEditable(access, template) {
   if (!access.canManage) return false;
-  if (access.level === 'group') return true;
+  if (access.level === 'group' && !isLimitedGroup(access)) return true;
   const targets = targetsOf(template);
   return targets.length > 0 && targets.every((t) => canEditOwner(access, t));
 }
@@ -294,6 +339,9 @@ function accessForLevel(groupId, { companyId, brandId }) {
 
 // No salary, or one the caller's level owns (or a level below it).
 function canChangeSalary(access, assignment) {
+  // A limited Group-level manager acts for the whole Group within their
+  // companies (the employee itself is scope-checked by every caller).
+  if (isLimitedGroup(access)) return access.canManage || !assignment;
   return !assignment || canEditOwner(access, salaryOwner(assignment));
 }
 
@@ -360,6 +408,8 @@ module.exports = {
   templateCovers,
   cleanTargets,
   groupCompanyIds,
+  accessCompanyIds,
+  isLimitedGroup,
   payrollManagerRecipients,
   ownerManagerRecipients,
   salaryOwner,
