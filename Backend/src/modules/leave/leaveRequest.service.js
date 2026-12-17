@@ -338,7 +338,40 @@ async function createLeaveRequest({
     const skipCheck = (balancePolicy && balancePolicy.isUnlimited) || !leaveType.isPaid || !balanceLeaveType.isPaid;
     if (!skipCheck) {
       const charges = await balanceCharges({ employee, leaveTypeId: balanceLeaveType.id, fromDate, toDate, days });
-      if (charges.some((charge) => Number(charge.balance.balance) < charge.days)) {
+
+      // A balance row only drops on approval, so requests still pending aren't
+      // reflected in it yet — without counting them, an employee could submit
+      // any number of requests that each fit the balance on their own.
+      const pendingRequests = await db.LeaveRequest.findAll({
+        where: {
+          employeeId,
+          status: 'pending',
+          [Op.or]: [
+            { balanceLeaveTypeId: balanceLeaveType.id },
+            { balanceLeaveTypeId: null, leaveTypeId: balanceLeaveType.id },
+          ],
+        },
+      });
+      const pendingByRow = new Map();
+      for (const pending of pendingRequests) {
+        // eslint-disable-next-line no-await-in-loop
+        const pendingCharges = await balanceCharges({
+          employee,
+          leaveTypeId: balanceLeaveType.id,
+          fromDate: pending.fromDate,
+          toDate: pending.toDate,
+          days: pending.days,
+        });
+        for (const { balance, days: chargedDays } of pendingCharges) {
+          pendingByRow.set(balance.id, (pendingByRow.get(balance.id) || 0) + chargedDays);
+        }
+      }
+
+      if (
+        charges.some(
+          (charge) => Number(charge.balance.balance) - (pendingByRow.get(charge.balance.id) || 0) < charge.days
+        )
+      ) {
         throw new HttpError(
           422,
           isLinked ? `Insufficient ${balanceLeaveType.name} balance` : 'Insufficient leave balance'
