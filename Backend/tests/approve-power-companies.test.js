@@ -91,7 +91,9 @@ function world(chosenCompanies) {
     for (const domain of Object.keys(ROUTERS)) {
       items.set(`${domain}-${companyId}`, {
         id: n++, employeeId: 900 + companyId,
-        employee: { companyId, brandId: null }, managerApprovals: [],
+        // Has a manager (not the caller) — no-manager items are covered by
+        // tests/no-manager-approval.test.js.
+        employee: { companyId, brandId: null }, managerApprovals: [{ managerEmployeeId: 555, status: 'pending' }],
       });
     }
   }

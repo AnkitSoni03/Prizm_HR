@@ -19,6 +19,10 @@ export interface AuthUser {
   designation: string | null;
   roles: AuthRole[];
   permissions: string[];
+  // The subset held through a real role, not a per-employee power. Lets a
+  // page hold a power holder back where an admin isn't (e.g. deciding a
+  // request of an employee with no manager). Missing on an older backend.
+  adminPermissions?: string[];
   // null for Super Admin (no company of their own); otherwise whether the
   // caller's company operates with Brands or directly at the Company level.
   companyUsesBrands: boolean | null;

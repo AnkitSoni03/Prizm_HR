@@ -7,7 +7,7 @@ const db = require('../../models');
 const { HttpError } = require('../../utils/errors');
 const { sendActivationEmail } = require('../../utils/mailer');
 const { runWithTenant } = require('../../config/tenant-context');
-const { ensureCustomRoleGrant } = require('../../utils/customPowerSync');
+const { ensureCustomRoleGrant, CUSTOM_POWER_ROLE_PREFIX } = require('../../utils/customPowerSync');
 const { buildObjectPath, uploadBuffer, getSignedDownloadUrl, deleteObject } = require('../../utils/gcs');
 const { isCompanyInactive } = require('../../utils/companyStatus');
 const { grantWhere } = require('../../middleware/rbac.middleware');
@@ -787,6 +787,16 @@ async function loadCurrentUser({ userId, companyId, homeCompanyId }) {
   const permissions = [
     ...new Set(userRoles.flatMap((userRole) => userRole.role.permissions.map((p) => p.code))),
   ];
+  // The subset held through a REAL role, not a per-employee power Role —
+  // lets the frontend hold a power holder back where an admin isn't (e.g.
+  // deciding a request of an employee with no manager, approvalAccess.js).
+  const adminPermissions = [
+    ...new Set(
+      userRoles
+        .filter((userRole) => !userRole.role.name.startsWith(CUSTOM_POWER_ROLE_PREFIX))
+        .flatMap((userRole) => userRole.role.permissions.map((p) => p.code))
+    ),
+  ];
 
   // Lets the Company Admin / Employee frontends decide whether to show
   // Brand pickers at all (rather than inferring it from an empty Brand
@@ -855,6 +865,7 @@ async function loadCurrentUser({ userId, companyId, homeCompanyId }) {
     designation,
     roles,
     permissions,
+    adminPermissions,
     companyUsesBrands: company ? company.usesBrands : null,
     // Only ever set for an ESS caller (employeeId linked) — lets the
     // frontend filter its own "Company Policies" view to company-wide +

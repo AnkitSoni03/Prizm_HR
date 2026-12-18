@@ -40,7 +40,14 @@ import type { Employee } from '../../api/tenancy';
 import { AssignCompOffModal } from '../company-admin/components/AssignCompOffModal';
 import { formatDisplayDate, formatDisplayDateTime } from '../../utils/dateDisplay';
 import { apiErrorMessage } from '../../utils/apiError';
-import { availableScopes, defaultScope, type ApprovalDomain, type ApprovalScope } from '../../utils/approvalScopes';
+import {
+  availableScopes,
+  blockedForNoManager,
+  canDecideAsAdmin,
+  defaultScope,
+  type ApprovalDomain,
+  type ApprovalScope,
+} from '../../utils/approvalScopes';
 
 function employeeLabel(employee: RequestEmployee | undefined, employeeId: string) {
   return employee ? [employee.name, employee.employeeCode].filter(Boolean).join(' · ') : employeeId;
@@ -81,11 +88,15 @@ const SCOPE_OPTIONS = [
 // still pending": a company-wide approver can always decide (bypasses the
 // chain), but a manager must be one of THIS item's snapshotted managers AND
 // not have voted yet — otherwise the buttons would just 403/409 on click.
+// `adminCan` is the admin-style check: for an employee with no manager only
+// a real admin role counts, not the approval power (approvalScopes.ts).
+type AdminCan = (approvals: unknown[] | undefined, code: string) => boolean;
 function decisionAccess(
   isPending: boolean,
   approvals: LeaveRequestManagerApproval[] | undefined,
   domain: Domain,
   hasPermission: (code: string) => boolean,
+  adminCan: AdminCan,
   myEmployeeId?: string | null
 ) {
   if (!isPending) return { canApprove: false, canReject: false };
@@ -96,11 +107,29 @@ function decisionAccess(
       canReject: hasPermission(`${domain}:reject_reports`) || hasPermission(`${domain}:reject`),
     };
   }
-  return { canApprove: hasPermission(`${domain}:approve`), canReject: hasPermission(`${domain}:reject`) };
+  return { canApprove: adminCan(approvals, `${domain}:approve`), canReject: adminCan(approvals, `${domain}:reject`) };
+}
+
+// "Managers" field: for a power holder looking at an employee with no
+// manager, say why there are no buttons.
+function managersValue(
+  approvals: LeaveRequestManagerApproval[] | undefined,
+  decisionMode: Parameters<typeof ManagerApprovalStatus>[0]['decisionMode'],
+  noManagerBlocked: boolean
+) {
+  if (noManagerBlocked) {
+    return <span className="text-xs text-ink-muted">No manager — only admins can decide (view only)</span>;
+  }
+  return <ManagerApprovalStatus approvals={approvals} decisionMode={decisionMode} />;
 }
 
 export function TeamApprovalsPage() {
   const { hasPermission, user } = useAuth();
+  const permissions = user?.permissions ?? [];
+  const adminCan: AdminCan = (approvals, code) =>
+    canDecideAsAdmin(approvals, code, permissions, user?.adminPermissions);
+  const noManagerBlocked = (approvals: unknown[] | undefined, domain: Domain, isPending: boolean) =>
+    isPending && blockedForNoManager(approvals, `${domain}:approve`, permissions, user?.adminPermissions);
   const confirm = useConfirm();
   // Lets the notification bell deep-link straight into a tab.
   const [searchParams] = useSearchParams();
@@ -328,6 +357,7 @@ export function TeamApprovalsPage() {
                   r.managerApprovals,
                   'leave_request',
                   hasPermission,
+                  adminCan,
                   user?.employeeId
                 );
                 return (
@@ -370,7 +400,7 @@ export function TeamApprovalsPage() {
                           r.status === 'cancelled' ? (
                             '—'
                           ) : (
-                            <ManagerApprovalStatus approvals={r.managerApprovals} decisionMode={r.decisionMode} />
+                            managersValue(r.managerApprovals, r.decisionMode, noManagerBlocked(r.managerApprovals, 'leave_request', r.status === 'pending'))
                           ),
                       },
                     ]}
@@ -381,7 +411,7 @@ export function TeamApprovalsPage() {
                     onHistory={() => setHistoryTarget({ tab: 'leave', id: r.id })}
                     // Admin power only (company/brand-wide leave_request:approve) —
                     // a manager can't undo a finalized request.
-                    canRevert={r.status === 'approved' && hasPermission('leave_request:approve')}
+                    canRevert={r.status === 'approved' && adminCan(r.managerApprovals, 'leave_request:approve')}
                     onRevert={() => setRevertTarget({ tab: 'leave', id: r.id })}
                   />
                 );
@@ -403,6 +433,7 @@ export function TeamApprovalsPage() {
                   r.managerApprovals,
                   'od_request',
                   hasPermission,
+                  adminCan,
                   user?.employeeId
                 );
                 return (
@@ -438,7 +469,7 @@ export function TeamApprovalsPage() {
                           r.status === 'cancelled' ? (
                             '—'
                           ) : (
-                            <ManagerApprovalStatus approvals={r.managerApprovals} decisionMode={r.decisionMode} />
+                            managersValue(r.managerApprovals, r.decisionMode, noManagerBlocked(r.managerApprovals, 'od_request', r.status === 'pending'))
                           ),
                       },
                     ]}
@@ -448,7 +479,7 @@ export function TeamApprovalsPage() {
                     onReject={() => setRejectTarget({ tab: 'od', id: r.id })}
                     onHistory={() => setHistoryTarget({ tab: 'od', id: r.id })}
                     // Admin power only — a manager can't undo a finalized request.
-                    canRevert={r.status === 'approved' && hasPermission('od_request:approve')}
+                    canRevert={r.status === 'approved' && adminCan(r.managerApprovals, 'od_request:approve')}
                     onRevert={() => setRevertTarget({ tab: 'od', id: r.id })}
                   />
                 );
@@ -470,6 +501,7 @@ export function TeamApprovalsPage() {
                   r.managerApprovals,
                   'comp_off',
                   hasPermission,
+                  adminCan,
                   user?.employeeId
                 );
                 return (
@@ -501,7 +533,7 @@ export function TeamApprovalsPage() {
                             {
                               icon: Users,
                               label: 'Managers',
-                              value: <ManagerApprovalStatus approvals={r.managerApprovals} decisionMode={r.decisionMode} />,
+                              value: managersValue(r.managerApprovals, r.decisionMode, noManagerBlocked(r.managerApprovals, 'comp_off', r.status === 'pending_approval')),
                             },
                           ]
                         : []),
@@ -512,7 +544,7 @@ export function TeamApprovalsPage() {
                     onReject={() => setRejectTarget({ tab: 'compOff', id: r.id })}
                     onHistory={() => setHistoryTarget({ tab: 'compOff', id: r.id })}
                     // Admin power only — a manager can't undo a finalized credit.
-                    canRevert={r.status === 'approved' && hasPermission('comp_off:approve')}
+                    canRevert={r.status === 'approved' && adminCan(r.managerApprovals, 'comp_off:approve')}
                     onRevert={() => setRevertTarget({ tab: 'compOff', id: r.id })}
                   />
                 );

@@ -1,13 +1,9 @@
 'use strict';
 
 const { Router } = require('express');
-const { Op } = require('sequelize');
 const controller = require('./employee.controller');
 const { requireAuth } = require('../../middleware/auth.middleware');
-const { requirePermission, userHasPermission, getBrandScope, grantWhere } = require('../../middleware/rbac.middleware');
-const db = require('../../models');
-const { runAsCompany } = require('../../config/tenant-context');
-const { CUSTOM_POWER_ROLE_PREFIX } = require('../../utils/customPowerSync');
+const { requirePermission, userHasPermission, holdsOutsidePowers, getBrandScope } = require('../../middleware/rbac.middleware');
 const { upload } = require('../../middleware/upload.middleware');
 const employeeDocumentRoutes = require('./employeeDocument.routes');
 const documentUploadRequestRoutes = require('./documentUploadRequest.routes');
@@ -106,23 +102,6 @@ router.get('/:id/roster-transfer-history', requirePermission('employee:update'),
 // employee:update must come from a real admin role, not from a per-employee
 // power ("Manage Employees" grants employee:update too) — otherwise one
 // power holder could hand out powers, including their own, to anyone.
-async function holdsOutsidePowers(auth, code) {
-  const grant = await runAsCompany(null, () =>
-    db.UserRole.findOne({
-      where: grantWhere(auth),
-      include: [
-        {
-          model: db.Role,
-          as: 'role',
-          required: true,
-          where: { name: { [Op.notLike]: `${CUSTOM_POWER_ROLE_PREFIX}%` } },
-          include: [{ model: db.Permission, as: 'permissions', where: { code }, required: true }],
-        },
-      ],
-    })
-  );
-  return !!grant;
-}
 async function requirePowerAssignAccess(req, res, next) {
   if (!req.auth.companyId) return next();
   try {

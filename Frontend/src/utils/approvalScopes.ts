@@ -23,3 +23,29 @@ export function availableScopes(hasPermission: (code: string) => boolean, domain
 export function defaultScope(scopes: ApprovalScope[]): ApprovalScope | null {
   return scopes.includes('company') ? 'company' : (scopes[0] ?? null);
 }
+
+// Admin-style decide / revert (company or brand-wide `<domain>:approve` /
+// `:reject`). An employee with NO manager is the admins' to decide: there
+// the code must come from a real admin role (`adminPermissions`), and the
+// "Approve Leave / OD / Comp-Off" power alone only lets its holder view it.
+// The backend enforces the same (middleware/approvalAccess.js).
+export function canDecideAsAdmin(
+  approvals: unknown[] | undefined,
+  code: string,
+  permissions: string[],
+  adminPermissions: string[] | undefined
+): boolean {
+  const hasManagers = (approvals?.length ?? 0) > 0;
+  return (hasManagers ? permissions : (adminPermissions ?? permissions)).includes(code);
+}
+
+// True when the caller could decide this as an admin if only the employee
+// had a manager — the page shows "only admins can decide" instead.
+export function blockedForNoManager(
+  approvals: unknown[] | undefined,
+  code: string,
+  permissions: string[],
+  adminPermissions: string[] | undefined
+): boolean {
+  return permissions.includes(code) && !canDecideAsAdmin(approvals, code, permissions, adminPermissions);
+}

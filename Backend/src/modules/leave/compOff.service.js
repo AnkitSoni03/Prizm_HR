@@ -146,6 +146,7 @@ async function checkAndCreateCompOffCredit({ employeeId, attendanceId, dateStr, 
     companyId: employee.companyId,
     brandId: employee.brandId,
     code: 'comp_off:approve',
+    adminOnly: managers.length === 0, // no manager → only admins can decide
     excludeUserId: employee.userId,
     type: 'approval_pending',
     requestType: 'comp_off_credit',

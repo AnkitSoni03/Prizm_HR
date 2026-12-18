@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const { runAsCompany } = require('../config/tenant-context');
 const sseHub = require('./sseHub');
+const { CUSTOM_POWER_ROLE_PREFIX } = require('./customPowerSync');
 
 // Always best-effort, logged-not-thrown — same convention as comp-off
 // auto-detection and the activation/reset emails: a bug in notification
@@ -35,12 +36,16 @@ async function notifyUser({ companyId, userId, type, requestType, requestId, tit
 // themselves about their own submission.
 // excludeUserIds (array) does the same for several users at once — e.g. a
 // reminder job that already notified someone as a manager.
+// adminOnly skips holders whose code comes only from a per-employee power
+// Role — e.g. a request of an employee with NO manager, which only a real
+// admin may decide (middleware/approvalAccess.js).
 async function notifyApprovers({
   companyId,
   brandId,
   code,
   excludeUserId,
   excludeUserIds = [],
+  adminOnly = false,
   type,
   requestType,
   requestId,
@@ -60,6 +65,7 @@ async function notifyApprovers({
         model: db.Role,
         as: 'role',
         required: true,
+        ...(adminOnly ? { where: { name: { [Op.notLike]: `${CUSTOM_POWER_ROLE_PREFIX}%` } } } : {}),
         include: [{ model: db.Permission, as: 'permissions', where: { code }, required: true }],
       },
     ];

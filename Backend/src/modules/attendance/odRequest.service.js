@@ -114,6 +114,7 @@ async function createOdRequest({ companyId, employeeId, fromDate, toDate, purpos
     companyId,
     brandId: employee.brandId,
     code: 'od_request:approve',
+    adminOnly: managers.length === 0, // no manager → only admins can decide
     excludeUserId: employee.userId,
     type: 'approval_pending',
     requestType: 'od_request',
@@ -535,6 +536,7 @@ async function cancelOdRequest({ companyId, employeeId, id }) {
     companyId,
     brandId: employee?.brandId,
     code: 'od_request:approve',
+    adminOnly: managers.length === 0, // no manager → only admins can decide
     excludeUserId: employee?.userId,
     type: 'request_cancelled',
     requestType: 'od_request',

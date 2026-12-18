@@ -1,6 +1,6 @@
 'use strict';
 
-const { userHasPermission, getBrandScope } = require('./rbac.middleware');
+const { userHasPermission, holdsOutsidePowers, getBrandScope } = require('./rbac.middleware');
 const { getGroupCompanyIds } = require('../utils/managerScope');
 const { HttpError } = require('../utils/errors');
 const { runAsCompany } = require('../config/tenant-context');
@@ -13,7 +13,9 @@ const db = require('../models');
 //      the plain company/brand-wide `<resource>:<action>` code (brand-scoped
 //      holders only for their own Brand(s), checked against the item's own
 //      employee, never a client-supplied brandId). Their decision finalizes
-//      immediately, bypassing managers who haven't voted.
+//      immediately, bypassing managers who haven't voted. If the employee
+//      has NO manager, only a real admin role counts here — the "Approve
+//      Leave / OD / Comp-Off" power alone can view such an item, not decide.
 //   2. MANAGER — the caller holds `<resource>:<action>_reports` AND is one of
 //      THIS item's snapshotted managers (its managerApprovals rows). The
 //      item may belong to ANY company of the caller's Group — a manager can
@@ -32,6 +34,13 @@ function isSnapshottedManager(request, employeeId) {
   return (request.managerApprovals || []).some(
     (approval) => String(approval.managerEmployeeId) === String(employeeId)
   );
+}
+
+// Whether the employee had a manager for this item: its snapshotted
+// manager rows (taken at submission, topped up for still-pending items when
+// managers are later assigned — utils/managerApprovals.js).
+function hasManagers(request) {
+  return (request.managerApprovals || []).length > 0;
 }
 
 // Group Admin: company-less (company_id NULL, group_id set). Reaches every
@@ -64,6 +73,18 @@ function requireApprovalDecisionAccess({ resource, action, loadAnyCompany, notFo
           (scope.companyWide ||
             scope.brandIds.some((brandId) => String(brandId) === String(request.employee.brandId)));
         if (inScope) {
+          // An employee with no manager is the admins' to decide: a holder
+          // of the approval POWER (not a real admin role) may only view it.
+          if (
+            !hasManagers(request) &&
+            !(await holdsOutsidePowers(req.auth, `${resource}:${action}`, request.employee.brandId))
+          ) {
+            return res.status(403).json({
+              error: 'This employee has no manager, so only an admin can decide this request.',
+              code: 'NO_MANAGER_ADMIN_ONLY',
+              permission: `${resource}:${action}`,
+            });
+          }
           req.decision = { mode: 'admin', companyId: req.auth.companyId, request };
           return next();
         }
@@ -127,4 +148,4 @@ async function resolveHistoryAccess({ req, request, resource, scopeCompanyId }) 
   return null;
 }
 
-module.exports = { requireApprovalDecisionAccess, resolveHistoryAccess, isGroupAdminCaller, companyInCallerGroup };
+module.exports = { requireApprovalDecisionAccess, resolveHistoryAccess, isGroupAdminCaller, companyInCallerGroup, hasManagers };

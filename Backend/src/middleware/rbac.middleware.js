@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const { UserRole, Role, Permission } = require('../models');
 const { runWithTenant, getTenantStore } = require('../config/tenant-context');
+const { CUSTOM_POWER_ROLE_PREFIX } = require('../utils/customPowerSync');
 
 // Checks user_roles -> role -> permissions for `code`, scoped to the caller's
 // own company_id and, when brandId is given, either brand-wide (brand_id
@@ -68,6 +69,32 @@ async function userHasPermission(auth, code, brandId = null) {
     ],
   }));
 
+  return !!grant;
+}
+
+// Like userHasPermission, but only counts grants from a REAL role — never a
+// per-employee power Role ("Custom Powers – …", utils/customPowerSync.js).
+// For rules that hold a power holder back from what an admin with the same
+// code may do (assigning powers, deciding a request of an employee with no
+// manager). Always runs with the tenant hook off: grantWhere pins company_id
+// itself, and while acting the grants live on the home company.
+async function holdsOutsidePowers(auth, code, brandId = null) {
+  const where = grantWhere(auth);
+  if (brandId) where[Op.or] = [{ brandId: null }, { brandId }];
+  const grant = await runWithTenant({ ...(getTenantStore() || {}), companyId: null }, () =>
+    UserRole.findOne({
+      where,
+      include: [
+        {
+          model: Role,
+          as: 'role',
+          required: true,
+          where: { name: { [Op.notLike]: `${CUSTOM_POWER_ROLE_PREFIX}%` } },
+          include: [{ model: Permission, as: 'permissions', where: { code }, required: true }],
+        },
+      ],
+    })
+  );
   return !!grant;
 }
 
@@ -149,4 +176,4 @@ function requirePermission(code) {
   };
 }
 
-module.exports = { requirePermission, userHasPermission, getBrandScope, grantWhere, companyLimitClause };
+module.exports = { requirePermission, userHasPermission, holdsOutsidePowers, getBrandScope, grantWhere, companyLimitClause };

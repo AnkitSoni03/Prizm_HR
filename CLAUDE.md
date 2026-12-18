@@ -1624,6 +1624,17 @@ deferred-FK migration. Applied order: `plans` → `groups` → `permissions` →
   in the viewed company (`Frontend/src/utils/approvalScopes.ts`). A Group-level power limited to
   other companies still gives no "All employees" at home (backend unchanged). Offline test:
   `tests/approve-power-companies.test.js`.
+- ✅ No manager → admins only (2026-12-18): the "Approve Leave / OD / Comp-Off" power can SEE every
+  request in its scope but DECIDE (approve / reject / revert) only those of employees who have a
+  manager (the item's snapshotted `managerApprovals`, topped up for pending items when managers are
+  assigned later). An employee with no manager is decided by real admin roles only (Company Admin,
+  HR Manager, Brand Admin, Group Admin). Server: `approvalAccess.js` admin path → 403
+  `NO_MANAGER_ADMIN_ONLY` unless `rbac.middleware.js::holdsOutsidePowers` (code from a non-"Custom
+  Powers" role, brand-aware; moved here from employee.routes.js). Notifications: `notifyApprovers
+  ({ adminOnly })` skips power-only holders for no-manager submit/cancel. `/auth/me` gained
+  `adminPermissions`; Team Approvals hides the buttons and shows "No manager — only admins can
+  decide (view only)" (`utils/approvalScopes.ts::canDecideAsAdmin`). Offline test:
+  `tests/no-manager-approval.test.js`. Not live-tested.
 - ⏳ Next: Phase-6+ — Recruitment (ATS) → Performance → Exit → Billing/Subscription → Platform &
   System (see build order below), or Old Tax Regime as a follow-up to the TDS work above.
 

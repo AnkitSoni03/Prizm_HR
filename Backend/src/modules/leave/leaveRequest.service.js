@@ -437,6 +437,7 @@ async function createLeaveRequest({
       companyId,
       brandId: employee.brandId,
       code: 'leave_request:approve',
+      adminOnly: managers.length === 0, // no manager → only admins can decide
       excludeUserId: employee.userId,
       type: 'approval_pending',
       requestType: 'leave_request',
@@ -923,6 +924,7 @@ async function cancelLeaveRequest({ companyId, employeeId, id }) {
     companyId,
     brandId: employee?.brandId,
     code: 'leave_request:approve',
+    adminOnly: managers.length === 0, // no manager → only admins can decide
     excludeUserId: employee?.userId,
     type: 'request_cancelled',
     requestType: 'leave_request',
