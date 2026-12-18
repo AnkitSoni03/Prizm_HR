@@ -40,6 +40,7 @@ import type { Employee } from '../../api/tenancy';
 import { AssignCompOffModal } from '../company-admin/components/AssignCompOffModal';
 import { formatDisplayDate, formatDisplayDateTime } from '../../utils/dateDisplay';
 import { apiErrorMessage } from '../../utils/apiError';
+import { availableScopes, defaultScope, type ApprovalDomain, type ApprovalScope } from '../../utils/approvalScopes';
 
 function employeeLabel(employee: RequestEmployee | undefined, employeeId: string) {
   return employee ? [employee.name, employee.employeeCode].filter(Boolean).join(' · ') : employeeId;
@@ -58,8 +59,8 @@ function orgField(employee: RequestEmployee | undefined) {
 }
 
 type Tab = 'leave' | 'od' | 'compOff';
-type Scope = 'company' | 'reports';
-type Domain = 'leave_request' | 'od_request' | 'comp_off';
+type Scope = ApprovalScope;
+type Domain = ApprovalDomain;
 
 const DOMAIN: Record<Tab, Domain> = { leave: 'leave_request', od: 'od_request', compOff: 'comp_off' };
 
@@ -75,21 +76,6 @@ const SCOPE_OPTIONS = [
   { value: 'reports', label: 'My team' },
   { value: 'company', label: 'All employees' },
 ];
-
-// Which views the caller can see on a tab, from the permissions they hold
-// (the backend enforces the same rule either way):
-//   - 'company': company/brand-wide `<domain>:read` (e.g. the "Approve
-//     Leave/OD Requests" or "Assign Comp-Off" power).
-//   - 'reports': `<domain>:read_reports` (granted to every Employee) — every
-//     employee who has the caller as primary OR additional manager, in any
-//     company of the Group. Empty for someone who manages nobody.
-// Neither is ever sent by MyLeavePage/MyOdPage/MyCompOffPage's plain calls.
-function availableScopes(hasPermission: (code: string) => boolean, domain: Domain): Scope[] {
-  const scopes: Scope[] = [];
-  if (hasPermission(`${domain}:read_reports`)) scopes.push('reports');
-  if (hasPermission(`${domain}:read`)) scopes.push('company');
-  return scopes;
-}
 
 // Approve/Reject buttons follow the multi-manager AND-gate, not just "is it
 // still pending": a company-wide approver can always decide (bypasses the
@@ -127,7 +113,7 @@ export function TeamApprovalsPage() {
   const [offset, setOffset] = useState(0);
   const scopes = availableScopes(hasPermission, DOMAIN[activeTab]);
   const [scopeChoice, setScopeChoice] = useState<Scope | null>(null);
-  const scope: Scope | null = scopeChoice && scopes.includes(scopeChoice) ? scopeChoice : (scopes[0] ?? null);
+  const scope: Scope | null = scopeChoice && scopes.includes(scopeChoice) ? scopeChoice : defaultScope(scopes);
 
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [odRequests, setOdRequests] = useState<OdRequest[]>([]);

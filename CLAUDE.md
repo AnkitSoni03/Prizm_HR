@@ -1617,6 +1617,13 @@ deferred-FK migration. Applied order: `plans` → `groups` → `permissions` →
   filter + grouped section on Employees page, "Company › No Brand" in the manager picker.
   `notifyApprovers` with `brandId: null` now notifies brand-wide holders only (Brand Admins aren't
   told about company-level employees). No migration. tsc/eslint/tests clean; not live-tested.
+- 🐛 Team Approvals opened on "My team" for approval-power holders (2026-12-18): in the home
+  company every employee also holds `*_read_reports`, so an "Approve Leave / OD / Comp-Off"
+  holder who manages nobody saw an empty page with no Approve buttons (siblings worked — only
+  group grants count there). Page now defaults to "All employees" when `<domain>:read` is held
+  in the viewed company (`Frontend/src/utils/approvalScopes.ts`). A Group-level power limited to
+  other companies still gives no "All employees" at home (backend unchanged). Offline test:
+  `tests/approve-power-companies.test.js`.
 - ⏳ Next: Phase-6+ — Recruitment (ATS) → Performance → Exit → Billing/Subscription → Platform &
   System (see build order below), or Old Tax Regime as a follow-up to the TDS work above.
 
