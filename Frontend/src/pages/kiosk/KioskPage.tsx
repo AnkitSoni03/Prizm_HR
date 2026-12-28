@@ -344,9 +344,10 @@ export function KioskPage() {
       } else {
         setState({ phase: 'error', message: details.message });
       }
-      // The expired-window message tells the employee what to do next, so
+      // These messages tell the employee what to do next, so
       // give them time to read it.
-      setTimeout(() => setState({ phase: 'ready' }), details.code === 'CHECKOUT_WINDOW_EXPIRED' ? 7000 : 3000);
+      const isLongMessage = details.code === 'CHECKOUT_WINDOW_EXPIRED' || details.code === 'EMPLOYEE_DEACTIVATED';
+      setTimeout(() => setState({ phase: 'ready' }), isLongMessage ? 7000 : 3000);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- signOutKiosk only wraps release + logout; a stale closure is harmless
   }, []);

@@ -81,15 +81,18 @@ async function indexFace({ companyId, employeeId, imageBuffer }) {
 
 // Best-effort — called when replacing an existing registration so the old
 // AWS-side face doesn't linger orphaned in the collection. Never allowed to
-// block a re-registration if it fails.
+// block a re-registration if it fails. Returns whether the face is gone, for
+// the callers that do need to know.
 async function deleteFace({ companyId, faceId }) {
-  if (!faceId) return;
+  if (!faceId) return true;
   try {
     await getClient().send(
       new DeleteFacesCommand({ CollectionId: companyCollectionId(companyId), FaceIds: [faceId] })
     );
+    return true;
   } catch (err) {
     console.error('rekognition deleteFace failed (non-blocking):', err);
+    return false;
   }
 }
 

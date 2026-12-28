@@ -85,12 +85,23 @@ async function checkInWithFace({
 
   const profile = await db.EmployeeFaceProfile.findOne({
     where: { companyId: match.companyId, rekognitionFaceId: match.faceId, status: 'active' },
-    include: [{ model: db.Employee, as: 'employee', attributes: ['id', 'companyId', 'name', 'employeeCode'] }],
+    include: [{ model: db.Employee, as: 'employee', attributes: ['id', 'companyId', 'name', 'employeeCode', 'isActive'] }],
   });
   // No local row for this FaceId, or the employee behind it is gone — treat
   // identically to "no match" rather than a 500, so a kiosk can't
   // distinguish "unknown face" from any other failure by response shape.
   if (!profile || !profile.employee) throw new HttpError(401, 'Face not recognized. Please try again or contact HR.');
+
+  // A switched-off ID can't punch. Someone moved to a new ID registers their
+  // face there first (faceProfile.service.js takes it off the old ID), and
+  // then matches the new ID here.
+  if (profile.employee.isActive === false) {
+    throw new HttpError(
+      403,
+      'This ID is deactivated. If you have a new ID, register your face there first, or contact HR.',
+      'EMPLOYEE_DEACTIVATED'
+    );
+  }
 
   const result = await applyAttendancePunch({
     employeeId: profile.employeeId,

@@ -38,9 +38,14 @@ async function companyIdsInSameGroup(companyId) {
 // against EmployeeFaceProfile, never trusting Rekognition's ExternalImageId
 // alone — so a stray AWS-side face with no corresponding local row is
 // treated as "no duplicate" rather than a false positive.
+//
+// A match on a DEACTIVATED employee doesn't block: the same person may have
+// been given a new ID (e.g. moved to another company of the Group). Those
+// profiles are returned for the caller to release before registering.
 async function assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuffer }) {
   const companyIds = await companyIdsInSameGroup(companyId);
   const matches = await searchFaceAcrossCompanies({ companyIds, imageBuffer });
+  const releasable = [];
 
   // On a re-registration, this employee's OWN previous face is still in the
   // collection (it isn't deleted until after this check passes) and is
@@ -70,7 +75,7 @@ async function assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuff
           {
             model: db.Employee,
             as: 'employee',
-            attributes: ['id', 'userId'],
+            attributes: ['id', 'userId', 'isActive'],
             include: [{ model: db.User, as: 'loginUser', attributes: ['email'], paranoid: false }],
           },
         ],
@@ -78,6 +83,10 @@ async function assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuff
     );
     if (!existing || !existing.employee) continue; // stray AWS-side face with no local row — not a duplicate
     if (String(existing.employeeId) === String(employeeId)) continue; // this employee's own (pre-replacement) face
+    if (existing.employee.isActive === false) {
+      releasable.push(existing);
+      continue;
+    }
 
     const email = existing.employee.loginUser?.email;
     throw new HttpError(
@@ -88,6 +97,24 @@ async function assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuff
       'FACE_ALREADY_REGISTERED'
     );
   }
+
+  return releasable;
+}
+
+// Takes the face off a deactivated employee's old ID. The AWS copy must
+// really be gone: left behind, it would tie with the new registration and
+// the kiosk would reject both as ambiguous — so a failure stops here and the
+// employee simply tries again. The old row is kept as 'revoked'; if that ID
+// is ever reactivated, it shows as not registered.
+async function releaseFaceProfile(profile) {
+  const deleted = await deleteFace({ companyId: profile.companyId, faceId: profile.rekognitionFaceId });
+  if (!deleted) {
+    throw new HttpError(503, 'Could not move your Face ID from your old account. Please try again in a moment.');
+  }
+  // The old ID can be in a sibling company — same tenant-hook bypass as above.
+  await runWithTenant({ companyId: null }, () =>
+    profile.update({ status: 'revoked', retakeAllowed: false, retakeRequestedAt: null })
+  );
 }
 
 async function registerFaceProfile({ companyId, employeeId, imageBuffer }) {
@@ -117,7 +144,11 @@ async function registerFaceProfile({ companyId, employeeId, imageBuffer }) {
   // Checked before touching anything else — indexFace below would otherwise
   // add this photo to the collection unconditionally, so the duplicate
   // check has to run first and reject up front.
-  await assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuffer });
+  const releasable = await assertFaceNotAlreadyRegistered({ companyId, employeeId, imageBuffer });
+  for (const oldProfile of releasable) {
+    // eslint-disable-next-line no-await-in-loop
+    await releaseFaceProfile(oldProfile);
+  }
 
   // Re-registering — drop the old AWS-side face first so a stale/replaced
   // photo doesn't linger in the collection as a second, orphaned match
