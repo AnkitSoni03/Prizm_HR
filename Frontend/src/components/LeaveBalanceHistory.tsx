@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { History } from 'lucide-react';
+import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
 import { Skeleton } from './ui/Skeleton';
 import { listLeaveBalanceHistory, type LeaveBalanceLog } from '../api/companyAdmin/leaveBalance';
@@ -7,14 +7,78 @@ import { formatDisplayDate, formatDisplayDateTime } from '../utils/dateDisplay';
 
 const PAGE_SIZE = 20;
 
-function ValueRow({ label, from, to }: { label: string; from: number | string; to: number | string }) {
-  const changed = Number(from) !== Number(to);
+// Rows written by one Save share the person, the reason and (to within a few
+// seconds) the time, so they read as one entry.
+function groupBySave(logs: LeaveBalanceLog[]): LeaveBalanceLog[][] {
+  const groups: LeaveBalanceLog[][] = [];
+  for (const log of logs) {
+    const group = groups[groups.length - 1];
+    const last = group?.[group.length - 1];
+    const sameSave =
+      last &&
+      last.actorUserId === log.actorUserId &&
+      last.reason === log.reason &&
+      !group.some((l) => l.leaveBalanceId === log.leaveBalanceId) &&
+      Math.abs(new Date(last.createdAt).getTime() - new Date(log.createdAt).getTime()) < 3000;
+    if (sameSave) group.push(log);
+    else groups.push([log]);
+  }
+  return groups;
+}
+
+function ChangeTable({ log }: { log: LeaveBalanceLog }) {
+  const columns = [
+    { label: 'Allotted', before: Number(log.previousAllotted), after: Number(log.newAllotted) },
+    { label: 'Used', before: Number(log.previousUsed), after: Number(log.newUsed) },
+    { label: 'Balance', before: Number(log.previousBalance), after: Number(log.newBalance) },
+  ];
   return (
-    <tr className={changed ? 'font-medium text-ink' : 'text-ink-muted'}>
-      <td className="py-1 pr-3">{label}</td>
-      <td className="py-1 pr-3 text-right">{Number(from)}</td>
-      <td className="py-1 text-right">{Number(to)}</td>
-    </tr>
+    <div className="px-4 py-3">
+      <p className="break-words text-sm font-medium text-ink">{log.leaveTypeName}</p>
+      {log.periodStart && (
+        <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
+          {formatDisplayDate(log.periodStart)} – {log.periodEnd ? formatDisplayDate(log.periodEnd) : 'ongoing'}
+        </p>
+      )}
+      <table className="mt-2 w-full table-fixed text-sm tabular-nums">
+        <thead>
+          <tr className="text-xs text-ink-muted">
+            <th scope="col" className="py-1 text-left font-normal">
+              Days
+            </th>
+            {columns.map((c) => (
+              <th key={c.label} scope="col" className="py-1 text-right font-normal">
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="text-ink-muted">
+            <th scope="row" className="py-1 text-left font-normal">
+              Before
+            </th>
+            {columns.map((c) => (
+              <td key={c.label} className="py-1 text-right">
+                {c.before}
+              </td>
+            ))}
+          </tr>
+          <tr className="text-ink">
+            <th scope="row" className="py-1 text-left font-medium">
+              After
+            </th>
+            {columns.map((c) => (
+              <td key={c.label} className="py-1 text-right">
+                <span className={c.before !== c.after ? '-mr-1.5 rounded-md bg-primary/15 px-1.5 py-0.5 font-semibold dark:bg-primary/60' : ''}>
+                  {c.after}
+                </span>
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -59,48 +123,48 @@ export function LeaveBalanceHistory({ employeeId }: { employeeId: string }) {
   }
 
   return (
-    <section className="space-y-3 border-t border-border pt-4">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-ink">
-        <History className="h-4 w-4 text-ink-muted" strokeWidth={1.75} />
-        Change history
-      </h3>
-      {logs === null && !error && <Skeleton className="h-20 w-full" />}
-      {logs?.length === 0 && <p className="text-sm text-ink-muted">No manual changes recorded yet.</p>}
-      {logs?.map((log) => (
-        <div key={log.id} className="rounded-xl border border-border p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-semibold text-ink">
-              {log.leaveTypeName}
-              {log.periodStart && (
-                <span className="ml-2 text-xs font-normal text-ink-muted">
-                  {formatDisplayDate(log.periodStart)} – {log.periodEnd ? formatDisplayDate(log.periodEnd) : 'ongoing'}
-                </span>
-              )}
-            </p>
-            <span className="text-xs text-ink-muted">{formatDisplayDateTime(log.createdAt)}</span>
-          </div>
-          <table className="mt-2 w-full max-w-xs text-sm">
-            <thead>
-              <tr className="text-xs text-ink-muted">
-                <th className="text-left font-medium">Days</th>
-                <th className="pr-3 text-right font-medium">Before</th>
-                <th className="text-right font-medium">After</th>
-              </tr>
-            </thead>
-            <tbody>
-              <ValueRow label="Allotted" from={log.previousAllotted} to={log.newAllotted} />
-              <ValueRow label="Used" from={log.previousUsed} to={log.newUsed} />
-              <ValueRow label="Balance" from={log.previousBalance} to={log.newBalance} />
-            </tbody>
-          </table>
-          <p className="mt-2 break-words text-sm text-ink">
-            By {log.actorName || log.actorEmail || '—'}
-            {log.actorRole && ` (${log.actorRole})`}
-            {log.actorName && log.actorEmail && <span className="text-ink-muted"> · {log.actorEmail}</span>}
-          </p>
-          {log.reason && <p className="mt-1 break-words text-sm text-ink-muted">Reason: {log.reason}</p>}
-        </div>
-      ))}
+    <section className="space-y-3 pt-3">
+      <div>
+        <h3 className="text-sm font-semibold text-ink">Change history</h3>
+        <p className="mt-0.5 text-xs text-ink-muted">Every manual edit, newest first. Entries can't be changed or deleted.</p>
+      </div>
+      {logs === null && !error && <Skeleton className="h-32 w-full rounded-xl" />}
+      {logs?.length === 0 && (
+        <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-ink-muted">
+          No manual changes yet. The next edit to these balances will appear here.
+        </p>
+      )}
+      {logs && logs.length > 0 && (
+        <ol className="space-y-3">
+          {groupBySave(logs).map(([first, ...rest]) => (
+            <li key={first.id} className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex items-start gap-3 bg-page px-4 py-3 dark:bg-muted">
+                <Avatar size="md" className="dark:bg-primary dark:text-white" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <p className="min-w-0 break-words text-sm font-semibold text-ink">
+                      {first.actorName || first.actorEmail || 'Unknown user'}
+                    </p>
+                    <time dateTime={first.createdAt} className="text-xs tabular-nums text-ink-muted">
+                      {formatDisplayDateTime(first.createdAt)}
+                    </time>
+                  </div>
+                  {first.actorRole && <p className="text-xs text-ink-muted">{first.actorRole}</p>}
+                  {first.actorName && first.actorEmail && (
+                    <p className="break-all text-xs text-ink-muted">{first.actorEmail}</p>
+                  )}
+                  {first.reason && <p className="mt-2 break-words text-sm text-ink">Reason: {first.reason}</p>}
+                </div>
+              </div>
+              <div className="divide-y divide-border border-t border-border">
+                {[first, ...rest].map((log) => (
+                  <ChangeTable key={log.id} log={log} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
       {error && <p className="text-sm text-danger">{error}</p>}
       {logs && logs.length < total && (
         <Button variant="secondary" onClick={loadMore} isLoading={isLoadingMore}>

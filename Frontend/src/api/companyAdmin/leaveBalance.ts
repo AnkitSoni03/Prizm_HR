@@ -103,6 +103,8 @@ export async function listLeaveBalances(params: { employeeId: string; year: numb
 // One manual edit of a leave balance — who changed what, before and after.
 export interface LeaveBalanceLog {
   id: string;
+  leaveBalanceId: string;
+  actorUserId: string;
   leaveTypeName: string;
   periodStart: string | null;
   periodEnd: string | null;
