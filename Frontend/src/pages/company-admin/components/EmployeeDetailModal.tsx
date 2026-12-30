@@ -56,6 +56,7 @@ import {
   type PowerBrandMap,
   type PowerLevelMap,
 } from '../../../api/powers';
+import { LeaveBalanceHistory } from '../../../components/LeaveBalanceHistory';
 import { PowerAssignment } from '../../../components/PowerAssignment';
 import { listLeaveBalances, bulkAdjustLeaveBalances, type LeaveBalance } from '../../../api/companyAdmin/leaveBalance';
 import type { Brand, Department, Designation, Employee } from '../../../api/tenancy';
@@ -673,6 +674,9 @@ export function EmployeeDetailModal({
   // touched, so "no edits yet" (Save disabled) is a plain empty-object check.
   const [editedAllotted, setEditedAllotted] = useState<Record<string, string>>({});
   const [editedUsed, setEditedUsed] = useState<Record<string, string>>({});
+  const [leaveChangeReason, setLeaveChangeReason] = useState('');
+  // Bumped after each save so the change history reloads.
+  const [leaveHistoryKey, setLeaveHistoryKey] = useState(0);
   const [isSavingLeaves, setIsSavingLeaves] = useState(false);
   const [leavesSaveError, setLeavesSaveError] = useState<string | null>(null);
   const [leavesSaveSuccess, setLeavesSaveSuccess] = useState(false);
@@ -715,7 +719,13 @@ export function EmployeeDetailModal({
     setLeavesSaveSuccess(false);
     setIsSavingLeaves(true);
     try {
-      await bulkAdjustLeaveBalances({ employeeId: employee.id, adjustments });
+      await bulkAdjustLeaveBalances({
+        employeeId: employee.id,
+        adjustments,
+        reason: leaveChangeReason.trim() || undefined,
+      });
+      setLeaveChangeReason('');
+      setLeaveHistoryKey((key) => key + 1);
       const refreshed = await listLeaveBalances({ employeeId: employee.id, year: leaveBalanceYear });
       setLeaveBalances(refreshed);
       setEditedAllotted({});
@@ -2013,10 +2023,22 @@ export function EmployeeDetailModal({
                 </div>
               )}
 
+              {canAdjustLeaveBalances && hasLeaveChanges && (
+                <Input
+                  id="leave-change-reason"
+                  label="Reason (optional)"
+                  value={leaveChangeReason}
+                  maxLength={500}
+                  onChange={(event) => setLeaveChangeReason(event.target.value)}
+                />
+              )}
+
               {leavesSaveError && <p className="text-sm text-danger">{leavesSaveError}</p>}
               {leavesSaveSuccess && (
                 <p className="text-sm text-success">Leave balances updated — the employee has been notified.</p>
               )}
+
+              <LeaveBalanceHistory key={leaveHistoryKey} employeeId={employee.id} />
             </>
           )}
         </div>

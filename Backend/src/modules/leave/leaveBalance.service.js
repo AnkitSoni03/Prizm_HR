@@ -13,6 +13,7 @@ const {
 } = require('../../utils/leavePeriod');
 const { ymOf, hasQuotaHistory, monthlyAccrualSum } = require('../../utils/leaveQuotaHistory');
 const { computeWeekOffQuota } = require('../../utils/weekOffLeave');
+const { cleanReason, describeActor, getScopedEmployee } = require('./leaveBalanceLog.service');
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
@@ -733,19 +734,69 @@ async function listLeaveBalances({ companyId, employeeId, year, limit, offset })
   });
 }
 
+// Saves one manual edit and its history entry (leave_balance_logs) in the
+// caller's transaction, so neither can exist without the other. The row is
+// locked first: "previous" is what was really there at that moment. Returns
+// null when nothing changed.
+async function applyManualEdit({ companyId, employeeId, leaveType, balanceId, allotted, used, actor, reason, transaction }) {
+  const balance = await db.LeaveBalance.findOne({ where: { id: balanceId, employeeId }, transaction, lock: true });
+  if (!balance) throw new HttpError(404, 'Leave balance not found');
+
+  const previousAllotted = Number(balance.allotted);
+  const previousUsed = Number(balance.used);
+  const previousBalance = Number(balance.balance);
+  const newAllotted = allotted !== undefined ? round2(allotted) : previousAllotted;
+  const newUsed = used !== undefined ? round2(used) : previousUsed;
+  if (!Number.isFinite(newAllotted) || !Number.isFinite(newUsed)) {
+    throw new HttpError(400, 'allotted and used must be numbers');
+  }
+  if (previousAllotted === newAllotted && previousUsed === newUsed) return null;
+
+  const newBalance = round2(newAllotted - newUsed);
+  await balance.update({ allotted: newAllotted, used: newUsed, balance: newBalance }, { transaction });
+  await db.LeaveBalanceLog.create(
+    {
+      companyId,
+      employeeId,
+      leaveTypeId: leaveType.id,
+      leaveTypeName: leaveType.name,
+      leaveBalanceId: balance.id,
+      year: balance.year,
+      month: balance.month,
+      periodStart: balance.periodStart,
+      periodEnd: balance.periodEnd,
+      previousAllotted,
+      newAllotted,
+      previousUsed,
+      newUsed,
+      previousBalance,
+      newBalance,
+      ...actor,
+      reason,
+    },
+    { transaction }
+  );
+  return { leaveTypeName: leaveType.name, previousAllotted, newAllotted, previousUsed, newUsed };
+}
+
 // Manual correction (leave_balance:adjust) — sets allotted directly and
 // recomputes balance from the existing used total.
-async function adjustLeaveBalance({ companyId, employeeId, leaveTypeId, year, allotted }) {
-  const employee = await db.Employee.findOne({ where: { id: employeeId, companyId } });
-  if (!employee) throw new HttpError(404, 'Employee not found');
+async function adjustLeaveBalance({ companyId, employeeId, leaveTypeId, year, allotted, reason, actorUserId, scopedBrandIds }) {
+  const cleanedReason = cleanReason(reason);
+  const employee = await getScopedEmployee({ companyId, employeeId, scopedBrandIds });
 
   const leaveType = await db.LeaveType.findOne({ where: { id: leaveTypeId, companyId } });
   if (!leaveType) throw new HttpError(404, 'Leave type not found');
   assertGenderEligible(leaveType, employee);
 
   const balance = await getOrCreateBalance({ employeeId, leaveTypeId, year });
-  await balance.update({ allotted, balance: Number(allotted) - Number(balance.used) });
-  return balance;
+  const actor = await describeActor(actorUserId);
+  await db.sequelize.transaction((transaction) =>
+    applyManualEdit({
+      companyId, employeeId, leaveType, balanceId: balance.id, allotted, actor, reason: cleanedReason, transaction,
+    })
+  );
+  return balance.reload();
 }
 
 // Bulk manual correction, from the Employee Detail Modal's "Leaves" tab —
@@ -760,11 +811,14 @@ async function adjustLeaveBalance({ companyId, employeeId, leaveTypeId, year, al
 // only the entries where `allotted` and/or `used` actually changed, so the
 // caller can send a single notification listing just what changed rather
 // than one per untouched row.
-async function bulkAdjustLeaveBalances({ companyId, employeeId, adjustments }) {
-  const employee = await db.Employee.findOne({ where: { id: employeeId, companyId } });
-  if (!employee) throw new HttpError(404, 'Employee not found');
+//
+// All rows save together or not at all, each with its history entry. `reason`
+// is optional and applies to every row of this Save.
+async function bulkAdjustLeaveBalances({ companyId, employeeId, adjustments, reason, actorUserId, scopedBrandIds }) {
+  const cleanedReason = cleanReason(reason);
+  const employee = await getScopedEmployee({ companyId, employeeId, scopedBrandIds });
 
-  const changes = [];
+  const edits = [];
   for (const { id, leaveTypeId, year, month, allotted, used } of adjustments) {
     const leaveType = await db.LeaveType.findOne({ where: { id: leaveTypeId, companyId } });
     if (!leaveType) throw new HttpError(404, 'Leave type not found');
@@ -787,16 +841,18 @@ async function bulkAdjustLeaveBalances({ companyId, employeeId, adjustments }) {
       balance = await getOrCreateBalance({ employeeId, leaveTypeId, dateStr: dateForYear(year) });
     }
 
-    const previousAllotted = Number(balance.allotted);
-    const previousUsed = Number(balance.used);
-    const nextAllotted = allotted !== undefined ? Number(allotted) : previousAllotted;
-    const nextUsed = used !== undefined ? Number(used) : previousUsed;
-
-    if (previousAllotted !== nextAllotted || previousUsed !== nextUsed) {
-      await balance.update({ allotted: nextAllotted, used: nextUsed, balance: nextAllotted - nextUsed });
-      changes.push({ leaveTypeName: leaveType.name, previousAllotted, newAllotted: nextAllotted, previousUsed, newUsed: nextUsed });
-    }
+    edits.push({ leaveType, balanceId: balance.id, allotted, used });
   }
+
+  const actor = await describeActor(actorUserId);
+  const changes = await db.sequelize.transaction(async (transaction) => {
+    const saved = [];
+    for (const edit of edits) {
+      const change = await applyManualEdit({ companyId, employeeId, ...edit, actor, reason: cleanedReason, transaction });
+      if (change) saved.push(change);
+    }
+    return saved;
+  });
 
   return { employee, changes };
 }

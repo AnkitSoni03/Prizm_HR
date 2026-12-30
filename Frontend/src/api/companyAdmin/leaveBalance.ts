@@ -100,6 +100,37 @@ export async function listLeaveBalances(params: { employeeId: string; year: numb
   return data.data;
 }
 
+// One manual edit of a leave balance — who changed what, before and after.
+export interface LeaveBalanceLog {
+  id: string;
+  leaveTypeName: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  previousAllotted: number | string;
+  newAllotted: number | string;
+  previousUsed: number | string;
+  newUsed: number | string;
+  previousBalance: number | string;
+  newBalance: number | string;
+  actorName: string | null;
+  actorEmail: string | null;
+  actorRole: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export async function listLeaveBalanceHistory(params: {
+  employeeId: string;
+  limit: number;
+  offset: number;
+}): Promise<{ logs: LeaveBalanceLog[]; total: number }> {
+  const { data } = await apiClient.get<{ data: LeaveBalanceLog[]; pagination: { total: number } }>(
+    '/leave/balances/history',
+    { params }
+  );
+  return { logs: data.data, total: data.pagination.total };
+}
+
 // Sets `allotted` directly (not a delta) — gated by leave_balance:adjust.
 // Superseded as the primary write path by bulkAdjustLeaveBalances below (the
 // Employee Detail Modal's "Leaves" tab); kept as a thin wrapper over the
@@ -125,6 +156,8 @@ export async function adjustLeaveBalance(input: {
 export async function bulkAdjustLeaveBalances(input: {
   employeeId: string;
   adjustments: Array<{ id?: string; leaveTypeId: string; year: number; month: number | null; allotted: number; used?: number }>;
+  // Optional note kept in the change history.
+  reason?: string;
 }): Promise<{ changed: number }> {
   const { data } = await apiClient.post<{ changed: number }>('/leave/balances/bulk-adjust', input);
   return data;

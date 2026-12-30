@@ -39,6 +39,7 @@ async function requireReadAccess(req, res, next) {
 }
 
 router.get('/', requireReadAccess, controller.list);
+router.get('/history', requirePermission('leave_balance:read'), controller.history);
 router.post('/adjust', requirePermission('leave_balance:adjust'), controller.adjust);
 router.post('/bulk-adjust', requirePermission('leave_balance:adjust'), controller.bulkAdjust);
 

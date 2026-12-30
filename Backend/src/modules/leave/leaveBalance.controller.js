@@ -1,6 +1,7 @@
 'use strict';
 
 const service = require('./leaveBalance.service');
+const { listLeaveBalanceLogs } = require('./leaveBalanceLog.service');
 const { parsePagination } = require('../../utils/pagination');
 const { notifyUser } = require('../../utils/notifications');
 
@@ -45,7 +46,7 @@ async function list(req, res, next) {
 
 async function adjust(req, res, next) {
   try {
-    const { employeeId, leaveTypeId, year, allotted } = req.body;
+    const { employeeId, leaveTypeId, year, allotted, reason } = req.body;
     if (!employeeId || !leaveTypeId || !year || allotted === undefined) {
       return res.status(400).json({ error: 'employeeId, leaveTypeId, year and allotted are required' });
     }
@@ -56,6 +57,9 @@ async function adjust(req, res, next) {
       leaveTypeId,
       year,
       allotted,
+      reason,
+      actorUserId: req.auth.userId,
+      scopedBrandIds: req.auth.scopedBrandIds,
     });
     res.json({ data: balance });
   } catch (err) {
@@ -69,7 +73,7 @@ async function adjust(req, res, next) {
 // changed — see bulkAdjustLeaveBalances's own no-op-row skip).
 async function bulkAdjust(req, res, next) {
   try {
-    const { employeeId, adjustments } = req.body;
+    const { employeeId, adjustments, reason } = req.body;
     if (!employeeId || !Array.isArray(adjustments) || adjustments.length === 0) {
       return res.status(400).json({ error: 'employeeId and a non-empty adjustments array are required' });
     }
@@ -83,6 +87,9 @@ async function bulkAdjust(req, res, next) {
       companyId: req.auth.companyId,
       employeeId,
       adjustments,
+      reason,
+      actorUserId: req.auth.userId,
+      scopedBrandIds: req.auth.scopedBrandIds,
     });
 
     if (changes.length > 0) {
@@ -109,4 +116,25 @@ async function bulkAdjust(req, res, next) {
   }
 }
 
-module.exports = { list, adjust, bulkAdjust };
+// History of manual balance edits for one employee (view only — there is no
+// route to change or delete an entry).
+async function history(req, res, next) {
+  try {
+    if (!/^\d+$/.test(String(req.query.employeeId ?? ''))) {
+      return res.status(400).json({ error: 'employeeId must be a number' });
+    }
+    const { limit, offset } = parsePagination(req.query);
+    const { rows, count } = await listLeaveBalanceLogs({
+      companyId: req.auth.companyId,
+      employeeId: req.query.employeeId,
+      scopedBrandIds: req.auth.scopedBrandIds,
+      limit,
+      offset,
+    });
+    res.json({ data: rows, pagination: { total: count, limit, offset } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { list, adjust, bulkAdjust, history };

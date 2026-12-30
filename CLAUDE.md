@@ -1635,6 +1635,16 @@ deferred-FK migration. Applied order: `plans` → `groups` → `permissions` →
   `adminPermissions`; Team Approvals hides the buttons and shows "No manager — only admins can
   decide (view only)" (`utils/approvalScopes.ts::canDecideAsAdmin`). Offline test:
   `tests/no-manager-approval.test.js`. Not live-tested.
+- ✅ Leave balance change history (2026-12-30): every manual edit of an employee's leaves (employee
+  popup → Leaves tab, `POST /leave/balances/adjust|bulk-adjust`) writes one `leave_balance_logs` row
+  per changed leave type in the same transaction (balance row locked): allotted / used / balance
+  before + after, period, who (name, email, role copied in), when, optional `reason`. Insert-only:
+  no edit/delete route, model hooks throw, DB trigger blocks UPDATE. Shown as "Change history" in the
+  Leaves tab (`LeaveBalanceHistory.tsx`, `GET /leave/balances/history?employeeId=`,
+  `leave_balance:read`). Also fixed: both adjust routes ignored brand scope. Automatic changes
+  (leave approval, monthly credit, renewal) are not logged here. Offline test:
+  `tests/leave-balance-history.test.js`. Migration `20261230090000` applied to prod 2026-12-30
+  (before deploy). Not click-tested in the UI.
 - ⏳ Next: Phase-6+ — Recruitment (ATS) → Performance → Exit → Billing/Subscription → Platform &
   System (see build order below), or Old Tax Regime as a follow-up to the TDS work above.
 
