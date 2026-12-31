@@ -2,6 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../models');
+const { holidayAppliesTo } = require('./rosterBrand');
 
 function dayOfWeek(dateStr) {
   return new Date(`${dateStr}T00:00:00`).getDay();
@@ -17,7 +18,8 @@ function dayOfWeek(dateStr) {
 // with zero Roster links is dormant (a catalog entry an admin hasn't
 // attached to any Roster yet), not a "company-wide" fallback anymore. brandId
 // still narrows within that: a matching holiday row must ALSO satisfy
-// "brand-wide-or-this-brand". Roster scoping is a many-to-many join
+// "brand-wide-or-this-brand" (a company-level employee on a Brand's Roster
+// gets that Brand's holidays — utils/rosterBrand.js). Roster scoping is a many-to-many join
 // (roster_group_holidays), not a column, so this findAll-then-filter-in-JS
 // shape (rather than a pure SQL WHERE) is needed to inspect each candidate's
 // linked Rosters — holidays matching a given date are always few, so this is
@@ -30,11 +32,11 @@ async function isHoliday({ companyId, brandId, rosterGroupId, dateStr }) {
       companyId,
       date: { [Op.lte]: dateStr },
       endDate: { [Op.gte]: dateStr },
-      [Op.or]: [{ brandId: null }, ...(brandId ? [{ brandId }] : [])],
+      ...(brandId ? { [Op.or]: [{ brandId: null }, { brandId }] } : {}),
     },
-    include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id'] }],
+    include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id', 'brandId'] }],
   });
-  return holidays.some((h) => h.rosterGroups.some((rg) => String(rg.id) === String(rosterGroupId)));
+  return holidays.some((h) => holidayAppliesTo(h, { brandId, rosterGroupId }));
 }
 
 // Weekly off per the employee's roster/shift for this date (shift_rosters

@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const db = require('../../models');
+const { rosterAllowedForBrand } = require('../../utils/rosterBrand');
 const { runWithTenant } = require('../../config/tenant-context');
 const { HttpError } = require('../../utils/errors');
 const {
@@ -96,11 +97,16 @@ async function assertBelongsToCompany(model, id, companyId, label) {
 // null) or belongs to that SAME employee's own Brand. Without this, an
 // employee could be pointed at a sibling Brand's Department/Designation/
 // Roster purely because both share a company, silently coupling the two
-// Brands' org structures together.
+// Brands' org structures together. Exception: a company-level ("No Brand")
+// employee may use any Brand's Roster (utils/rosterBrand.js).
 async function assertOwnedByBrand(model, id, companyId, employeeBrandId, label) {
   const row = await model.findOne({ where: { id, companyId } });
   if (!row) throw new HttpError(400, `${label} not found for this company`);
-  if (row.brandId && String(row.brandId) !== String(employeeBrandId ?? '')) {
+  const allowed =
+    model === db.RosterGroup
+      ? rosterAllowedForBrand(row.brandId, employeeBrandId)
+      : !row.brandId || String(row.brandId) === String(employeeBrandId ?? '');
+  if (!allowed) {
     throw new HttpError(400, `${label} belongs to a different Brand than this employee's`);
   }
 }

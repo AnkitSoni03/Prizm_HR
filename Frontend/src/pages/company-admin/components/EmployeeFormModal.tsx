@@ -28,6 +28,7 @@ import { ProbationPeriodField } from '../../../components/ProbationPeriodField';
 import { RosterQueueFields } from '../../../components/RosterQueueFields';
 import { probationEndDate, type ProbationPeriodUnit } from '../../../utils/probation';
 import { NO_BRAND_LABEL, NO_BRAND_VALUE, canUseNoBrand, toApiBrandId } from '../../../utils/noBrand';
+import { rostersForCompanyLevel } from '../../../utils/rosterOptions';
 
 interface EmployeeFormModalProps {
   brands: Brand[];
@@ -124,7 +125,13 @@ export function EmployeeFormModal({
 
   const availableDepartments = ownedByBrand(departments, brandId);
   const availableDesignations = ownedByBrand(designations, brandId);
-  const availableRosterGroups = ownedByBrand(rosterGroups, brandId);
+  // "No Brand" employees may use any Brand's Roster.
+  function rostersForBrand(forBrandId: string) {
+    return usesBrands && forBrandId === NO_BRAND_VALUE
+      ? rostersForCompanyLevel(rosterGroups, brands)
+      : ownedByBrand(rosterGroups, forBrandId);
+  }
+  const availableRosterGroups = rostersForBrand(brandId);
 
   // Switching Brand prunes any already-picked Department/Designation/
   // Roster Group that's no longer valid for the new Brand — same
@@ -138,8 +145,8 @@ export function EmployeeFormModal({
     setDesignationId((prev) =>
       prev === NEW_OPTION_VALUE || ownedByBrand(designations, nextBrandId).some((d) => d.id === prev) ? prev : ''
     );
-    setRosterGroupId((prev) => (ownedByBrand(rosterGroups, nextBrandId).some((rg) => rg.id === prev) ? prev : ''));
-    setNextRosterGroupId((prev) => (ownedByBrand(rosterGroups, nextBrandId).some((rg) => rg.id === prev) ? prev : ''));
+    setRosterGroupId((prev) => (rostersForBrand(nextBrandId).some((rg) => rg.id === prev) ? prev : ''));
+    setNextRosterGroupId((prev) => (rostersForBrand(nextBrandId).some((rg) => rg.id === prev) ? prev : ''));
   }
 
   const isPeriodType = employmentType === 'probation' || employmentType === 'intern';

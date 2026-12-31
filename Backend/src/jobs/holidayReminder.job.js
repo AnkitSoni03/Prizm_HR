@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const { dateOnly, addDays } = require('../utils/dateRange');
 const { notifyUser } = require('../utils/notifications');
+const { holidayAppliesTo } = require('../utils/rosterBrand');
 
 // Repeatable job, scheduled daily from src/server.js. Holidays only ever
 // store DATEONLY fields (no time-of-day), so "reminder within 24 hours" is
@@ -16,14 +17,14 @@ const { notifyUser } = require('../utils/notifications');
 // tenant-scope.js) across every company, then groups matches by
 // company/brand to resolve which employees to notify, same shape as
 // workingDays.js's isHoliday: a brand-specific holiday only notifies that
-// brand's employees, a company-wide holiday (brand_id NULL) notifies every
+// brand's employees (plus company-level employees on that brand's Roster), a company-wide holiday (brand_id NULL) notifies every
 // employee in the company.
 async function sendHolidayReminders({ asOf = new Date() } = {}) {
   const tomorrow = addDays(dateOnly(asOf), 1);
 
   const holidays = await db.Holiday.findAll({
     where: { date: tomorrow, reminderSentAt: null },
-    include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id'] }],
+    include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id', 'brandId'] }],
   });
 
   let notified = 0;
@@ -36,16 +37,15 @@ async function sendHolidayReminders({ asOf = new Date() } = {}) {
       // dormant and reaches nobody, rather than falling back to "everyone".
       const employees = rosterGroupIds.length === 0
         ? []
-        : await db.Employee.findAll({
+        : (await db.Employee.findAll({
             where: {
               companyId: holiday.companyId,
-              ...(holiday.brandId ? { brandId: holiday.brandId } : {}),
               rosterGroupId: { [Op.in]: rosterGroupIds },
               isActive: true,
               userId: { [Op.not]: null },
             },
-            attributes: ['id', 'userId'],
-          });
+            attributes: ['id', 'userId', 'brandId', 'rosterGroupId'],
+          })).filter((employee) => holidayAppliesTo(holiday, employee));
 
       for (const employee of employees) {
         await notifyUser({

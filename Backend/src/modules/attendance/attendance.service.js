@@ -23,6 +23,7 @@ const {
 const { dateOnly, addDays, datesBetween } = require('../../utils/dateRange');
 const { workedStatusFor } = require('../../utils/halfDayLeave');
 const { isWorkingDay } = require('../../utils/workingDays');
+const { holidayAppliesTo } = require('../../utils/rosterBrand');
 const { getOrCreateBalance, resolveLeavePolicy } = require('../leave/leaveBalance.service');
 const {
   isOvernightShift,
@@ -347,10 +348,10 @@ async function listMyAttendanceHistory({ companyId, employeeId, from, to }) {
         companyId,
         date: { [Op.lte]: lastDate },
         endDate: { [Op.gte]: startDate },
-        [Op.or]: [{ brandId: null }, ...(employee.brandId ? [{ brandId: employee.brandId }] : [])],
+        ...(employee.brandId ? { [Op.or]: [{ brandId: null }, { brandId: employee.brandId }] } : {}),
       },
-      attributes: ['date', 'endDate'],
-      include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id'] }],
+      attributes: ['date', 'endDate', 'brandId'],
+      include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id', 'brandId'] }],
     }),
     db.LeaveRequest.findAll({
       where: { employeeId, status: 'approved', fromDate: { [Op.lte]: lastDate }, toDate: { [Op.gte]: startDate } },
@@ -388,7 +389,7 @@ async function listMyAttendanceHistory({ companyId, employeeId, from, to }) {
   const holidaySet = new Set();
   if (employee.rosterGroupId) {
     for (const h of holidays) {
-      if (!h.rosterGroups.some((rg) => String(rg.id) === String(employee.rosterGroupId))) continue;
+      if (!holidayAppliesTo(h, employee)) continue;
       const spanStart = h.date > startDate ? h.date : startDate;
       const spanEnd = h.endDate < lastDate ? h.endDate : lastDate;
       for (let d = spanStart; d <= spanEnd; d = addDays(d, 1)) holidaySet.add(d);
@@ -756,7 +757,7 @@ async function listAttendanceBoard({ companyId, brandIds, year, month, employeeI
     db.Holiday.findAll({
       where: { companyId, date: { [Op.lte]: monthEnd }, endDate: { [Op.gte]: monthStart } },
       attributes: ['date', 'endDate', 'brandId', 'companyId'],
-      include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id'] }],
+      include: [{ model: db.RosterGroup, as: 'rosterGroups', through: { attributes: [] }, attributes: ['id', 'brandId'] }],
     }),
     db.LeaveRequest.findAll({
       where: {
@@ -994,14 +995,12 @@ async function listAttendanceBoard({ companyId, brandIds, year, month, employeeI
       // no rosterGroupId means no holidays apply, and a linked holiday must
       // name this employee's own Roster Group, not just match brand/company.
       const isHoliday =
-        !!employee.rosterGroupId &&
         holidays.some(
           (h) =>
             h.date <= d &&
             h.endDate >= d &&
             String(h.companyId) === String(employee.companyId) &&
-            (h.brandId === null || h.brandId === employee.brandId) &&
-            h.rosterGroups.some((rg) => String(rg.id) === String(employee.rosterGroupId))
+            holidayAppliesTo(h, employee)
         );
 
       let status;

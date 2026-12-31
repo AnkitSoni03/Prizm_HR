@@ -64,6 +64,7 @@ import type { RosterPolicyGroup } from '../../../api/companyAdmin/rosterGroups';
 import { assignCompOffPolicy, listCompOffPolicies, type CompOffPolicy } from '../../../api/companyAdmin/compOffPolicies';
 import { INDIAN_STATES } from '../../../utils/indianStates';
 import { NO_BRAND_LABEL, NO_BRAND_VALUE, canUseNoBrand, toApiBrandId } from '../../../utils/noBrand';
+import { rostersForCompanyLevel } from '../../../utils/rosterOptions';
 import { GENDER_OPTIONS } from '../../../utils/gender';
 import { holidayAuditName } from '../../../api/companyAdmin/holidays';
 import { formatDisplayDate, formatDisplayDateTime, daysUntil } from '../../../utils/dateDisplay';
@@ -194,7 +195,10 @@ export function EmployeeDetailModal({
   const availableDesignations = usesBrands
     ? designations.filter((d) => d.brandId === employee.brandId)
     : designations;
-  const availableRosterGroups = usesBrands ? rosterGroups.filter((rg) => rg.brandId === employee.brandId) : rosterGroups;
+  // Exception: a "No Brand" employee may use any Brand's Roster.
+  const companyLevelRosterGroups = usesBrands && !employee.brandId ? rostersForCompanyLevel(rosterGroups, brands) : null;
+  const availableRosterGroups =
+    companyLevelRosterGroups ?? (usesBrands ? rosterGroups.filter((rg) => rg.brandId === employee.brandId) : rosterGroups);
 
   const [activeTab, setActiveTab] = useState<'details' | 'documents' | 'powers' | 'leaves'>(initialTab);
   // Face ID card: every admin except Super Admin.
@@ -369,7 +373,7 @@ export function EmployeeDetailModal({
     ? probationEndDate(employee.dateOfJoining, employee.probationPeriodDays ?? null, employee.probationPeriodUnit ?? 'days')
     : null;
   // Rosters this employee may be put on: Shared ones and their own Brand's.
-  const assignableRosterGroups = rosterGroups.filter((rg) => !rg.brandId || rg.brandId === employee.brandId);
+  const assignableRosterGroups = companyLevelRosterGroups ?? rosterGroups.filter((rg) => !rg.brandId || rg.brandId === employee.brandId);
 
   function handleRosterChanged(details: RosterTransferDetail[]) {
     setIsChangeRosterModalOpen(false);

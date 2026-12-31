@@ -1645,6 +1645,13 @@ deferred-FK migration. Applied order: `plans` → `groups` → `permissions` →
   (leave approval, monthly credit, renewal) are not logged here. Offline test:
   `tests/leave-balance-history.test.js`. Migration `20261230090000` applied to prod 2026-12-30
   (before deploy). Not click-tested in the UI.
+- ✅ Parent-company employees can use a Brand's Roster (2026-12-31): a "No Brand" (company-level)
+  employee may be put on any Brand's Roster of their own company (add / change roster / next
+  roster); a Brand's employee still can't use a sibling Brand's. One rule in `utils/rosterBrand.js`
+  (`rosterAllowedForBrand`, `holidayAppliesTo`), mirrored by `Frontend/src/utils/rosterOptions.ts`.
+  They also get that Brand's holidays while on its Roster (leave/payroll days, history, board,
+  reminders) — else those days would count as absent. Department/Designation rules unchanged.
+  Offline test: `tests/company-level-roster.test.js`. No migration. Not live-tested.
 - ⏳ Next: Phase-6+ — Recruitment (ATS) → Performance → Exit → Billing/Subscription → Platform &
   System (see build order below), or Old Tax Regime as a follow-up to the TDS work above.
 
