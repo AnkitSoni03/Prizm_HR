@@ -82,7 +82,7 @@ const GROUP_SEPARATOR_BORDER = { style: 'medium', color: { argb: 'FF94A3B8' } };
 
 function formatTime(value) {
   if (!value) return null;
-  return new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 }
 
 // 'YYYY-MM-DD' -> 'DD/MM/YYYY' (same as the app's formatDisplayDate).

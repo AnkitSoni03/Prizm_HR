@@ -160,7 +160,7 @@ function buildDocument(payroll) {
         { style: styles.titleRow },
         e(Text, { style: styles.title }, `Payslip for ${period}`),
         payroll.revisedAt
-          ? e(Text, { style: styles.revised }, `Revised on ${new Date(payroll.revisedAt).toLocaleDateString('en-IN')}`)
+          ? e(Text, { style: styles.revised }, `Revised on ${new Date(payroll.revisedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`)
           : null
       ),
       payroll.isFinal
