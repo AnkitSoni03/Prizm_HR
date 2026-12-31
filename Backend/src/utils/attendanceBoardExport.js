@@ -99,12 +99,15 @@ function punchRangeText(day) {
 // Working hours that day, from the service's workedMinutes
 // (attendance.service.js::workedMinutesFor): actual punches, or the shift's
 // length for an On Duty / missed-checkout day. null for absent / leave /
-// holiday / week-off / a still-open check-in. Rounded to 2 decimals so it
-// sums cleanly in Excel.
-function dailyWorkedHours(day) {
-  if (day.workedMinutes == null) return null;
-  return Math.round((day.workedMinutes / 60) * 100) / 100;
+// holiday / week-off / a still-open check-in.
+function dailyWorkedMinutes(day) {
+  return day.workedMinutes == null ? null : Math.round(day.workedMinutes);
 }
+
+// Shown as "7h 53m" but stored as an Excel duration (fraction of a day), so
+// SUM etc. still work on these cells. [h] keeps totals above 24h intact.
+const DURATION_FORMAT = '[h]"h "mm"m"';
+const toExcelDuration = (minutes) => minutes / (24 * 60);
 
 function colorCell(cell, category) {
   const colors = category ? CATEGORY_COLORS[category] : null;
@@ -242,13 +245,13 @@ function buildAttendanceSheet(workbook, board) {
     const timeRecord = { rowType: 'Check-In / Check-Out' };
     const hoursRecord = { rowType: 'Hours Worked' };
 
-    let totalHours = 0;
+    let totalMinutes = 0;
     row.days.forEach((day) => {
       statusRecord[`d${day.day}`] = day.code ?? '';
       timeRecord[`d${day.day}`] = punchRangeText(day);
-      const hours = dailyWorkedHours(day);
-      hoursRecord[`d${day.day}`] = hours ?? '';
-      if (hours) totalHours += hours;
+      const minutes = dailyWorkedMinutes(day);
+      hoursRecord[`d${day.day}`] = minutes == null ? '' : toExcelDuration(minutes);
+      if (minutes) totalMinutes += minutes;
     });
     SUMMARY_COLUMNS.forEach((c) => {
       statusRecord[c.key] = row.summary[c.key] ?? 0;
@@ -263,12 +266,13 @@ function buildAttendanceSheet(workbook, board) {
         statusRecord.payrollDiff = pay.payrollPaidDays == null ? '' : round2(pay.payableDays - pay.payrollPaidDays);
       } else statusRecord[c.key] = round2(pay[c.key] ?? 0);
     }
-    hoursRecord.totalHours = Math.round(totalHours * 100) / 100;
+    hoursRecord.totalHours = toExcelDuration(totalMinutes);
 
     const startRowNumber = sheet.lastRow ? sheet.lastRow.number + 1 : 2;
     const statusRow = sheet.addRow(statusRecord);
     const timeRow = sheet.addRow(timeRecord);
     const hoursRow = sheet.addRow(hoursRecord);
+    hoursRow.getCell('totalHours').numFmt = DURATION_FORMAT;
 
     for (let c = 1; c < detailCol; c++) {
       sheet.mergeCells(startRowNumber, c, startRowNumber + ROWS_PER_EMPLOYEE - 1, c);
@@ -285,6 +289,7 @@ function buildAttendanceSheet(workbook, board) {
       colorCell(statusRow.getCell(col), day.category);
       colorCell(timeRow.getCell(col), day.category);
       colorCell(hoursRow.getCell(col), day.category);
+      hoursRow.getCell(col).numFmt = DURATION_FORMAT;
       if (day.workedMinutesBasis === 'shift') {
         const cell = hoursRow.getCell(col);
         cell.font = { ...(cell.font || {}), italic: true };
